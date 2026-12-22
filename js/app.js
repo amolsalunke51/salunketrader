@@ -1,0 +1,405 @@
+(function () {
+  var SITE = window.SITE || {};
+  var WA = SITE.whatsapp || "919146915505";
+  var CATS = ["Civil", "Plumbing", "Fabrication", "Sanitaryware"];
+  var CAT_TEXT = {
+    Civil: "Cement, steel, AAC blocks, waterproofing, hardware and tools.",
+    Plumbing: "CPVC, UPVC and SWR pipes, fittings, water tanks and garden pipes.",
+    Fabrication: "Paint, screws, fasteners and fabrication hardware.",
+    Sanitaryware: "Bath and sanitary fittings for the finishing stage."
+  };
+  var PAGE = 60;
+  var items = [];
+  var state = { cat: "All", sub: "", q: "", shown: PAGE };
+  var enq = {};
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function key(it) { return it.c + "|" + it.s + "|" + it.n; }
+  function money(r) { return "\u20B9" + Number(r.toFixed(2)).toLocaleString("en-IN"); }
+  function rateText(it) { return it.r > 0 ? money(it.r) + " / " + it.u : "Ask for rate"; }
+
+  // ---------- loading ----------
+  function parseCSV(text) {
+    var rows = [], row = [], cur = "", q = false, i, ch;
+    text = text.replace(/^\uFEFF/, "");
+    for (i = 0; i < text.length; i++) {
+      ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ",") { row.push(cur); cur = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(cur); cur = "";
+        if (row.length > 1 || row[0] !== "") rows.push(row);
+        row = [];
+      } else cur += ch;
+    }
+    if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  function fromSheet(text) {
+    var rows = parseCSV(text), head = rows.shift().map(function (h) { return h.trim().toLowerCase(); });
+    var ci = head.indexOf("category"), si = head.indexOf("sub-category"), ni = head.indexOf("item"),
+        ui = head.indexOf("unit"), ri = head.indexOf("rate");
+    if (ci < 0 || ni < 0 || ri < 0) throw new Error("Sheet columns not found");
+    var out = [];
+    rows.forEach(function (r) {
+      var n = (r[ni] || "").trim(), c = (r[ci] || "").trim();
+      if (!n || CATS.indexOf(c) < 0) return;
+      var rate = parseFloat(String(r[ri] || "").replace(/[^0-9.]/g, ""));
+      out.push({ c: c, s: (r[si] || "").trim() || "Other", n: n, u: (r[ui] || "").trim() || "Nos", r: isNaN(rate) ? 0 : rate });
+    });
+    if (!out.length) throw new Error("Sheet is empty");
+    return out;
+  }
+  function load() {
+    var url = (SITE.sheetCsvUrl || "").trim();
+    if (!url) { return Promise.resolve({ list: window.ITEMS || [], live: false }); }
+    var sep = url.indexOf("?") >= 0 ? "&" : "?";
+    return fetch(url + sep + "t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function (t) { return { list: fromSheet(t), live: true }; })
+      .catch(function () { return { list: window.ITEMS || [], live: false }; });
+  }
+
+  // ---------- list ----------
+  function filtered() {
+    var words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+    return items.filter(function (it) {
+      if (state.cat !== "All" && it.c !== state.cat) return false;
+      if (state.sub && it.s !== state.sub) return false;
+      if (!words.length) return true;
+      var hay = (it.n + " " + it.s + " " + it.c).toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    });
+  }
+  function renderSubs() {
+    var sel = $("subSel"), seen = {}, subs = [];
+    items.forEach(function (it) {
+      if ((state.cat === "All" || it.c === state.cat) && !seen[it.s]) { seen[it.s] = 1; subs.push(it.s); }
+    });
+    subs.sort();
+    sel.textContent = "";
+    var o = el("option", "", "All sub-categories"); o.value = ""; sel.appendChild(o);
+    subs.forEach(function (s) { var op = el("option", "", s); op.value = s; sel.appendChild(op); });
+    sel.value = subs.indexOf(state.sub) >= 0 ? state.sub : "";
+    state.sub = sel.value;
+  }
+  function renderChips() {
+    var box = $("chips"); box.textContent = "";
+    ["All"].concat(CATS).forEach(function (c) {
+      var b = el("button", "chip", c); b.type = "button"; b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", state.cat === c ? "true" : "false");
+      b.addEventListener("click", function () { state.cat = c; state.shown = PAGE; renderSubs(); renderChips(); renderList(); });
+      box.appendChild(b);
+    });
+  }
+  function renderList() {
+    var list = filtered(), box = $("list");
+    box.textContent = "";
+    $("count").textContent = list.length + (list.length === 1 ? " item" : " items");
+    var head = el("div", "row head");
+    ["Item", "Sub-category", "Rate incl. GST", ""].forEach(function (h) { head.appendChild(el("div", "", h)); });
+    box.appendChild(head);
+    if (!list.length) { box.appendChild(el("div", "empty", "No items found. Try a shorter word, or send us your requirement on WhatsApp.")); }
+    list.slice(0, state.shown).forEach(function (it) {
+      var r = el("div", "row");
+      r.appendChild(el("div", "nm", it.n));
+      r.appendChild(el("div", "sc", it.s));
+      r.appendChild(el("div", "rt" + (it.r > 0 ? "" : " ask"), rateText(it)));
+      var ad = el("div", "ad"), b = el("button", "add", ""); b.type = "button";
+      function paint() { var on = !!enq[key(it)]; b.textContent = on ? "Added" : "Add to enquiry"; b.className = "add" + (on ? " on" : ""); b.setAttribute("aria-pressed", on ? "true" : "false"); }
+      paint();
+      b.addEventListener("click", function () {
+        var k = key(it);
+        if (enq[k]) delete enq[k]; else enq[k] = { it: it, qty: "" };
+        paint(); saveEnq(); renderEnq();
+      });
+      ad.appendChild(b); r.appendChild(ad); box.appendChild(r);
+    });
+    $("moreBtn").hidden = list.length <= state.shown;
+  }
+  function renderCards() {
+    var box = $("catCards"); box.textContent = "";
+    CATS.forEach(function (c) {
+      var n = items.filter(function (i) { return i.c === c; }).length;
+      var b = el("button", "card"); b.type = "button";
+      b.appendChild(el("h3", "", c)); b.appendChild(el("p", "", CAT_TEXT[c])); b.appendChild(el("div", "n", n + " items"));
+      b.addEventListener("click", function () {
+        state.cat = c; state.sub = ""; state.q = ""; $("q").value = ""; state.shown = PAGE;
+        renderSubs(); renderChips(); renderList();
+        $("rates").scrollIntoView({ behavior: "smooth" });
+      });
+      box.appendChild(b);
+    });
+    $("catIntro").textContent = "Browse " + items.length + " items in four categories.";
+  }
+
+  // ---------- enquiry ----------
+  function saveEnq() {
+    try {
+      var slim = {}; Object.keys(enq).forEach(function (k) { slim[k] = enq[k].qty; });
+      localStorage.setItem("salunke_enq", JSON.stringify(slim));
+    } catch (e) {}
+  }
+  function loadEnq() {
+    try {
+      var s = JSON.parse(localStorage.getItem("salunke_enq") || "{}"), map = {};
+      items.forEach(function (it) { map[key(it)] = it; });
+      Object.keys(s).forEach(function (k) { if (map[k]) enq[k] = { it: map[k], qty: s[k] }; });
+    } catch (e) {}
+  }
+  function message() {
+    var lines = ["Hello Salunke Traders, I would like to enquire about:"], i = 0;
+    Object.keys(enq).forEach(function (k) {
+      var e = enq[k]; i++;
+      lines.push(i + ". " + e.it.n + (e.qty ? " - " + e.qty + " " + e.it.u : "") + (e.it.r > 0 ? " (" + money(e.it.r) + "/" + e.it.u + ")" : ""));
+    });
+    var nm = $("custName").value.trim(), ar = $("custArea").value.trim();
+    if (nm) lines.push("Name: " + nm);
+    if (ar) lines.push("Delivery area: " + ar);
+    return lines.join("\n");
+  }
+  function waLink(text) { return "https://wa.me/" + WA + (text ? "?text=" + encodeURIComponent(text) : ""); }
+  function renderEnq() {
+    var keys = Object.keys(enq), n = keys.length;
+    $("enqBar").hidden = n === 0 || !$("drawer").hidden;
+    $("enqCount").textContent = n + (n === 1 ? " item" : " items") + " in your enquiry";
+    var box = $("enqList"); box.textContent = "";
+    if (!n) box.appendChild(el("p", "empty", "Your enquiry is empty."));
+    keys.forEach(function (k) {
+      var e = enq[k], row = el("div", "eitem"), t = el("div");
+      t.appendChild(el("b", "", e.it.n)); t.appendChild(el("small", "", rateText(e.it)));
+      var q = el("input"); q.type = "number"; q.min = "0"; q.step = "any"; q.inputMode = "decimal";
+      q.placeholder = "Qty (" + e.it.u + ")"; q.value = e.qty; q.setAttribute("aria-label", "Quantity in " + e.it.u + " for " + e.it.n);
+      q.addEventListener("input", function () { e.qty = q.value; saveEnq(); $("sendWa").href = waLink(message()); });
+      var rm = el("button", "rm", "Remove"); rm.type = "button";
+      rm.addEventListener("click", function () { delete enq[k]; saveEnq(); renderEnq(); renderList(); if (!Object.keys(enq).length) closeDrawer(); });
+      row.appendChild(t); row.appendChild(q); row.appendChild(rm); box.appendChild(row);
+    });
+    $("sendWa").href = waLink(message());
+  }
+  function openDrawer() { $("drawer").hidden = false; $("drawerBack").hidden = false; $("enqBar").hidden = true; renderEnq(); $("drawerClose").focus(); }
+  function closeDrawer() { $("drawer").hidden = true; $("drawerBack").hidden = true; renderEnq(); }
+
+
+  // ---------- go to rates with a filter ----------
+  function showRates(cat, sub, q) {
+    state.cat = cat || "All"; state.sub = sub || ""; state.q = q || ""; state.shown = PAGE;
+    $("q").value = state.q;
+    renderSubs();
+    var sel = $("subSel"); if (state.sub && sel.value !== state.sub) { state.sub = ""; }
+    renderChips(); renderList();
+    var target = $("rates");
+    target.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth" });
+  }
+  function reduceMotion() { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+
+  // ---------- category bar ----------
+  var openBtn = null;
+  function subsOf(cat) {
+    var m = {};
+    items.forEach(function (it) { if (it.c === cat) m[it.s] = (m[it.s] || 0) + 1; });
+    return Object.keys(m).sort().map(function (k) { return { s: k, n: m[k] }; });
+  }
+  function closeMenu() {
+    var p = $("ddPanel"); p.hidden = true; p.textContent = "";
+    if (openBtn) { openBtn.setAttribute("aria-expanded", "false"); openBtn = null; }
+  }
+  function ddItem(label, count, fn) {
+    var b = el("button", "dd-i"); b.type = "button";
+    b.appendChild(el("span", "", label));
+    if (count != null) b.appendChild(el("small", "", String(count)));
+    b.addEventListener("click", function () { closeMenu(); fn(); });
+    return b;
+  }
+  function catColumn(cat) {
+    var col = el("div", "dd-col"), total = items.filter(function (i) { return i.c === cat; }).length;
+    var h = el("button", "dd-h", cat + " (" + total + ")"); h.type = "button";
+    h.addEventListener("click", function () { closeMenu(); showRates(cat, ""); });
+    col.appendChild(h);
+    subsOf(cat).forEach(function (x) { col.appendChild(ddItem(x.s, x.n, function () { showRates(cat, x.s); })); });
+    return col;
+  }
+  function openMenu(btn, cat) {
+    if (openBtn === btn) { closeMenu(); return; }
+    closeMenu();
+    var p = $("ddPanel"), cols = el("div", "dd-cols");
+    if (cat === "All") CATS.forEach(function (c) { cols.appendChild(catColumn(c)); });
+    else cols.appendChild(catColumn(cat));
+    p.appendChild(cols); p.hidden = false;
+    btn.setAttribute("aria-expanded", "true"); openBtn = btn;
+    var bar = $("catbar").getBoundingClientRect(), r = btn.getBoundingClientRect();
+    var left = Math.max(12, r.left - bar.left);
+    left = Math.min(left, Math.max(12, bar.width - p.offsetWidth - 12));
+    p.style.left = left + "px";
+  }
+  function renderMenu() {
+    var box = $("catMenu"); box.textContent = "";
+    var all = el("button", "cb all", "All categories"); all.type = "button";
+    all.setAttribute("aria-haspopup", "true"); all.setAttribute("aria-expanded", "false");
+    all.addEventListener("click", function () { openMenu(all, "All"); });
+    box.appendChild(all);
+    CATS.forEach(function (c) {
+      var b = el("button", "cb"); b.type = "button";
+      b.appendChild(el("span", "", c)); b.appendChild(el("span", "chev", "\u25BE"));
+      b.setAttribute("aria-haspopup", "true"); b.setAttribute("aria-expanded", "false");
+      b.addEventListener("click", function () { openMenu(b, c); });
+      box.appendChild(b);
+    });
+  }
+
+  // ---------- slideshow ----------
+  function initSlider() {
+    var track = $("slides"), slides = Array.prototype.slice.call(track.children), n = slides.length;
+    var dotsBox = $("sDots"), idx = 0, timer = null, paused = false, hover = false;
+    slides.forEach(function (s, i) {
+      var d = el("button", "s-dot"); d.type = "button"; d.setAttribute("aria-label", "Go to slide " + (i + 1));
+      d.addEventListener("click", function () { go(i); });
+      dotsBox.appendChild(d);
+    });
+    var dots = Array.prototype.slice.call(dotsBox.children);
+    function mark(i) {
+      idx = i;
+      slides.forEach(function (s, k) { s.classList.toggle("active", k === i); s.setAttribute("aria-hidden", k === i ? "false" : "true"); });
+      dots.forEach(function (d, k) { d.setAttribute("aria-current", k === i ? "true" : "false"); });
+    }
+    function go(i, instant) {
+      i = (i + n) % n;
+      track.scrollTo({ left: i * track.clientWidth, behavior: instant || reduceMotion() ? "auto" : "smooth" });
+      mark(i);
+    }
+    var st;
+    track.addEventListener("scroll", function () {
+      clearTimeout(st);
+      st = setTimeout(function () { var i = Math.round(track.scrollLeft / track.clientWidth); if (i !== idx) mark(i); }, 80);
+    });
+    function play() {
+      stop();
+      if (paused || hover || reduceMotion() || document.hidden) return;
+      timer = setInterval(function () { go(idx + 1); }, 5500);
+    }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    $("sPrev").addEventListener("click", function () { go(idx - 1); play(); });
+    $("sNext").addEventListener("click", function () { go(idx + 1); play(); });
+    var pb = $("sPause");
+    pb.addEventListener("click", function () { paused = !paused; pb.textContent = paused ? "Play" : "Pause"; pb.setAttribute("aria-pressed", paused ? "true" : "false"); play(); });
+    var sl = $("slider");
+    sl.addEventListener("mouseenter", function () { hover = true; stop(); });
+    sl.addEventListener("mouseleave", function () { hover = false; play(); });
+    sl.addEventListener("focusin", function () { hover = true; stop(); });
+    sl.addEventListener("focusout", function () { hover = false; play(); });
+    sl.addEventListener("touchstart", function () { hover = true; stop(); }, { passive: true });
+    sl.addEventListener("touchend", function () { setTimeout(function () { hover = false; play(); }, 4000); }, { passive: true });
+    track.addEventListener("keydown", function (e) { if (e.key === "ArrowRight") { go(idx + 1); e.preventDefault(); } if (e.key === "ArrowLeft") { go(idx - 1); e.preventDefault(); } });
+    document.addEventListener("visibilitychange", play);
+    window.addEventListener("resize", function () { go(idx, true); });
+    Array.prototype.forEach.call(sl.querySelectorAll("[data-go-cat]"), function (b) {
+      b.addEventListener("click", function () { showRates(b.getAttribute("data-go-cat"), b.getAttribute("data-go-sub")); });
+    });
+    mark(0); play();
+  }
+
+
+  // ---------- blueprint background ----------
+  function initBubbles() {
+    var cv = $("bubbles"); if (!cv || !cv.getContext) return;
+    var ctx = cv.getContext("2d"), W = 0, H = 0, shapes = [], GRID = 56, pan = 0;
+    var mouse = { x: -999, y: -999, gx: -999, gy: -999, a: 0 };
+    function make(anywhere) {
+      var w = 22 + Math.random() * 34;
+      return { x: Math.random() * W, y: anywhere ? Math.random() * H : H + 60, w: w, h: w / 2, rot: (Math.random() - 0.5) * 0.5,
+        vr: (Math.random() - 0.5) * 0.002, vy: 0.12 + Math.random() * 0.22, ph: Math.random() * 6.28, fill: Math.random() < 0.28 };
+    }
+    function size() {
+      var rect = cv.parentNode.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = rect.width; H = rect.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var count = W < 700 ? 9 : 18;
+      while (shapes.length < count) shapes.push(make(true));
+      shapes.length = count;
+    }
+    function grid(color, offset) {
+      ctx.beginPath();
+      for (var x = -offset; x < W; x += GRID) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, H); }
+      for (var y = -offset; y < H; y += GRID) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(W, Math.round(y) + 0.5); }
+      ctx.lineWidth = 1; ctx.strokeStyle = color; ctx.stroke();
+    }
+    function brick(s) {
+      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot + Math.sin(s.ph) * 0.12);
+      if (s.fill) { ctx.fillStyle = "rgba(253,208,5,0.10)"; ctx.fillRect(-s.w / 2, -s.h / 2, s.w, s.h); }
+      ctx.lineWidth = 1.2; ctx.strokeStyle = s.fill ? "rgba(253,208,5,0.32)" : "rgba(255,255,255,0.16)";
+      ctx.strokeRect(-s.w / 2, -s.h / 2, s.w, s.h);
+      ctx.beginPath(); ctx.moveTo(0, -s.h / 2); ctx.lineTo(0, s.h / 2); ctx.stroke();
+      ctx.restore();
+    }
+    function frame(animate) {
+      ctx.clearRect(0, 0, W, H);
+      if (animate) pan = (pan + 0.12) % GRID;
+      grid("rgba(255,255,255,0.05)", pan);
+      shapes.forEach(function (s, i) {
+        if (animate) { s.y -= s.vy; s.ph += 0.01; s.rot += s.vr; if (s.y < -60) shapes[i] = make(false); }
+        brick(s);
+      });
+      // soft spotlight that follows the mouse
+      mouse.a += ((mouse.x > -500 ? 1 : 0) - mouse.a) * 0.08;
+      mouse.gx += (mouse.x - mouse.gx) * 0.12; mouse.gy += (mouse.y - mouse.gy) * 0.12;
+      if (mouse.a > 0.02) {
+        var R = 200;
+        var g = ctx.createRadialGradient(mouse.gx, mouse.gy, 0, mouse.gx, mouse.gy, R);
+        g.addColorStop(0, "rgba(253,208,5," + (0.14 * mouse.a) + ")"); g.addColorStop(1, "rgba(253,208,5,0)");
+        ctx.fillStyle = g; ctx.fillRect(mouse.gx - R, mouse.gy - R, R * 2, R * 2);
+        ctx.save(); ctx.beginPath(); ctx.arc(mouse.gx, mouse.gy, R, 0, 6.2832); ctx.clip();
+        grid("rgba(253,208,5," + (0.22 * mouse.a) + ")", pan); ctx.restore();
+      }
+    }
+    function loop() { frame(true); requestAnimationFrame(loop); }
+    size();
+    window.addEventListener("resize", function () { size(); if (reduceMotion()) frame(false); });
+    var sl = $("slider");
+    sl.addEventListener("mousemove", function (e) {
+      var r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+      if (mouse.gx < -500) { mouse.gx = mouse.x; mouse.gy = mouse.y; }
+    });
+    sl.addEventListener("mouseleave", function () { mouse.x = -999; mouse.y = -999; mouse.gx = -999; mouse.gy = -999; });
+    if (reduceMotion()) frame(false); else loop();
+  }
+
+  // ---------- start ----------
+  function init(res) {
+    items = res.list;
+    $("ratesStamp").textContent = res.live ? "Live rates from our rate sheet." : "Rates as on " + (SITE.ratesAsOn || "today") + ".";
+    loadEnq();
+    renderCards(); renderSubs(); renderChips(); renderList(); renderEnq(); renderMenu();
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-wa]"), function (a) {
+      a.href = waLink("Hello Salunke Traders, I would like to enquire about building materials."); a.target = "_blank"; a.rel = "noopener";
+    });
+    var t;
+    $("q").addEventListener("input", function () { clearTimeout(t); var v = this.value; t = setTimeout(function () { state.q = v; state.shown = PAGE; renderList(); }, 150); });
+    $("subSel").addEventListener("change", function () { state.sub = this.value; state.shown = PAGE; renderList(); });
+    $("moreBtn").addEventListener("click", function () { state.shown += PAGE; renderList(); });
+    $("enqOpen").addEventListener("click", openDrawer);
+    $("drawerClose").addEventListener("click", closeDrawer);
+    $("drawerBack").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("drawer").hidden) closeDrawer(); });
+    $("custName").addEventListener("input", function () { $("sendWa").href = waLink(message()); });
+    $("custArea").addEventListener("input", function () { $("sendWa").href = waLink(message()); });
+    $("clearEnq").addEventListener("click", function () { enq = {}; saveEnq(); closeDrawer(); renderList(); });
+    $("hsearch").addEventListener("submit", function (e) { e.preventDefault(); var v = $("hq").value.trim(); showRates("All", "", v); });
+    document.addEventListener("click", function (e) { if (openBtn && !e.target.closest("#catbar")) closeMenu(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openBtn) { var b = openBtn; closeMenu(); b.focus(); } });
+    initSlider();
+    initBubbles();
+    load().then(init);
+  });
+})();
