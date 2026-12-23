@@ -8,7 +8,7 @@
     Fabrication: "Paint, screws, fasteners and fabrication hardware.",
     Sanitaryware: "Bath and sanitary fittings for the finishing stage."
   };
-  var PAGE = 60;
+  var PAGE = 24;
   var items = [];
   var state = { cat: "All", sub: "", q: "", shown: PAGE };
   var enq = {};
@@ -23,6 +23,66 @@
   function key(it) { return it.c + "|" + it.s + "|" + it.n; }
   function money(r) { return "\u20B9" + Number(r.toFixed(2)).toLocaleString("en-IN"); }
   function rateText(it) { return it.r > 0 ? money(it.r) + " / " + it.u : "Ask for rate"; }
+
+  var IMG_BASE = "images/items/";
+  var SUB_IMG = {
+    "Civil|Cement": "cement.jpg",
+    "Civil|Steel": "steel.jpg",
+    "Civil|AAC Block": "aac.jpg",
+    "Civil|Cement Products": "cement-products.svg",
+    "Civil|Hardware": "hardware.svg",
+    "Civil|Tools": "tools.svg",
+    "Civil|Waterproofing": "waterproofing.jpg",
+    "Civil|Lime Plaster (Sanla)": "cement.jpg",
+    "Fabrication|Paint": "paint.jpg",
+    "Fabrication|Hardware": "hardware.svg",
+    "Plumbing|CPVC": "cpvc.svg",
+    "Plumbing|UPVC": "pipe.jpg",
+    "Plumbing|SWR": "pipe.jpg",
+    "Plumbing|Eco Drain": "pipe.jpg",
+    "Plumbing|Water Tank": "tank.jpg",
+    "Plumbing|Garden Pipe": "garden-pipe.jpg",
+    "Plumbing|Manhole Cover": "manhole-cover.jpg",
+    "Plumbing|Sanitary & Bath Fittings": "bath-fittings.svg",
+    "Plumbing|Hardware": "hardware.svg",
+    "Plumbing|Other": "bath-fittings.svg",
+    "Sanitaryware|Building Materials": "manhole-cover.jpg",
+    "Sanitaryware|Sanitaryware": "commode.jpg"
+  };
+  function safeImgUrl(u) {
+    var s = String(u || "").trim();
+    if (!s) return "";
+    if (/^(https?:\/\/|\.?\.?\/?images\/)/i.test(s)) return s;
+    if (/^[a-z0-9._\-\/]+\.(jpg|jpeg|png|webp|svg|gif)$/i.test(s)) return s;
+    return "";
+  }
+  function defaultItemImg(it) {
+    var n = (it.n || "").toLowerCase();
+    if (/chemical|soln|sol tin|solvent|lubricant|m-seal|fixit|pidicrete|pidiproof|ezyseal|adhesive/.test(n)) return IMG_BASE + "solution.svg";
+    if (/khile|binding wire|fastner|bolt|screw|clip|hossnipple/.test(n)) return IMG_BASE + "hardware.svg";
+    if (/shower|mixer|cock|faucet|tap\b/.test(n) && !/taplon/.test(n)) return IMG_BASE + "bath-fittings.svg";
+    if (/zakan|manhole|chember/.test(n)) return IMG_BASE + "manhole-cover.jpg";
+    if (/water tank|tank\b/.test(n)) return IMG_BASE + "tank.jpg";
+    if (/commod|basin|orisa|toilet|flush tank|seat cover/.test(n)) return IMG_BASE + "commode.jpg";
+    var k = it.c + "|" + it.s;
+    return IMG_BASE + (SUB_IMG[k] || "cement.jpg");
+  }
+  function itemThumb(it, small) {
+    var img = el("img", "item-thumb" + (small ? " sm" : ""));
+    var fallback = defaultItemImg(it);
+    var src = safeImgUrl(it.img) || fallback;
+    img.src = src;
+    img.alt = "";
+    img.width = small ? 40 : 52;
+    img.height = small ? 40 : 52;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.onerror = function () {
+      img.onerror = null;
+      if (img.src !== fallback) img.src = fallback;
+    };
+    return img;
+  }
 
   // ---------- loading ----------
   function parseCSV(text) {
@@ -49,10 +109,15 @@
     var rows = parseCSV(text), head = rows.shift().map(function (h) { return h.trim().toLowerCase(); });
     var ci = head.indexOf("category"), si = head.indexOf("sub-category"), ni = head.indexOf("item"),
         ui = head.indexOf("unit"), ri = head.indexOf("rate"),
-        pi = -1;
+        pi = -1, ii = -1;
     ["prev rate", "previous rate", "prev", "old rate", "last rate", "yesterday rate"].some(function (label) {
       var idx = head.indexOf(label);
       if (idx >= 0) { pi = idx; return true; }
+      return false;
+    });
+    ["image", "photo", "img", "image url", "photo url"].some(function (label) {
+      var idx = head.indexOf(label);
+      if (idx >= 0) { ii = idx; return true; }
       return false;
     });
     if (ci < 0 || ni < 0 || ri < 0) throw new Error("Sheet columns not found");
@@ -62,8 +127,10 @@
       if (!n || CATS.indexOf(c) < 0) return;
       var rate = parseFloat(String(r[ri] || "").replace(/[^0-9.]/g, ""));
       var prev = pi >= 0 ? parseFloat(String(r[pi] || "").replace(/[^0-9.]/g, "")) : NaN;
+      var img = ii >= 0 ? safeImgUrl(r[ii]) : "";
       var rowObj = { c: c, s: (r[si] || "").trim() || "Other", n: n, u: (r[ui] || "").trim() || "Nos", r: isNaN(rate) ? 0 : rate };
       if (!isNaN(prev) && prev > 0) rowObj.p = prev;
+      if (img) rowObj.img = img;
       out.push(rowObj);
     });
     if (!out.length) throw new Error("Sheet is empty");
@@ -193,15 +260,29 @@
     var list = filtered(), box = $("list");
     box.textContent = "";
     $("count").textContent = list.length + (list.length === 1 ? " item" : " items");
-    var head = el("div", "row head");
-    ["Item", "Sub-category", "Rate incl. GST", ""].forEach(function (h) { head.appendChild(el("div", "", h)); });
-    box.appendChild(head);
-    if (!list.length) { box.appendChild(el("div", "empty", "No items found. Try a shorter word, or send us your requirement on WhatsApp.")); }
+    if (!list.length) {
+      box.appendChild(el("div", "empty", "No items found. Try a shorter word, or send us your requirement on WhatsApp."));
+      $("moreBtn").hidden = true;
+      return;
+    }
     list.slice(0, state.shown).forEach(function (it) {
-      var r = el("div", "row");
-      r.appendChild(el("div", "nm", it.n));
-      r.appendChild(el("div", "sc", it.s));
-      r.appendChild(el("div", "rt" + (it.r > 0 ? "" : " ask"), rateText(it)));
+      var card = el("article", "pcard");
+      var imgWrap = el("div", "pcard-img");
+      var img = itemThumb(it, false);
+      img.className = "";
+      img.width = 200;
+      img.height = 200;
+      imgWrap.appendChild(img);
+      card.appendChild(imgWrap);
+
+      var pr = el("div", "pcard-price");
+      pr.appendChild(el("b", it.r > 0 ? "" : "ask", rateText(it)));
+      if (it.r > 0) pr.appendChild(el("span", "pcard-gst", "(Excl. GST)"));
+      card.appendChild(pr);
+
+      card.appendChild(el("div", "pcard-name", it.n));
+      card.appendChild(el("div", "pcard-sub", it.s));
+
       var ad = el("div", "ad");
       function paint() {
         ad.textContent = "";
@@ -224,7 +305,8 @@
         }
       }
       paint();
-      r.appendChild(ad); box.appendChild(r);
+      card.appendChild(ad);
+      box.appendChild(card);
     });
     $("moreBtn").hidden = list.length <= state.shown;
   }
@@ -331,8 +413,9 @@
     var box = $("enqList"); box.textContent = "";
     if (!n) box.appendChild(el("p", "empty", "Your enquiry is empty."));
     keys.forEach(function (k) {
-      var e = enq[k], row = el("div", "eitem"), t = el("div");
-      t.appendChild(el("b", "", e.it.n)); t.appendChild(el("small", "", rateText(e.it)));
+      var e = enq[k], row = el("div", "eitem"), t = el("div", "eitem-info"), tx = el("div");
+      tx.appendChild(el("b", "", e.it.n)); tx.appendChild(el("small", "", rateText(e.it)));
+      t.appendChild(itemThumb(e.it, true)); t.appendChild(tx);
       var q = makeStepper(e.it, {
         lockMin: true,
         onChange: function () { $("sendWa").href = waLink(message()); renderList(); },
@@ -349,9 +432,11 @@
       var slist = el("div", "sugg-list");
       suggs.forEach(function (it) {
         var card = el("div", "sugg-item");
-        var meta = el("div", "sugg-meta");
-        meta.appendChild(el("b", "", it.n));
-        meta.appendChild(el("small", "", rateText(it)));
+        var meta = el("div", "sugg-meta"), mtx = el("div");
+        mtx.appendChild(el("b", "", it.n));
+        mtx.appendChild(el("small", "", rateText(it)));
+        meta.appendChild(itemThumb(it, true));
+        meta.appendChild(mtx);
         var btn = el("button", "sugg-add", "+ Add"); btn.type = "button";
         btn.setAttribute("aria-label", "Add " + it.n + " to enquiry");
         btn.addEventListener("click", function () {
@@ -628,9 +713,11 @@
     var wrap = el("div", "c-items");
     list.forEach(function (it) {
       var row = el("div", "c-item");
-      var meta = el("div", "c-item-meta");
-      meta.appendChild(el("b", "", it.n));
-      meta.appendChild(el("small", "", it.s + " · " + rateText(it)));
+      var meta = el("div", "c-item-meta"), mtx = el("div");
+      mtx.appendChild(el("b", "", it.n));
+      mtx.appendChild(el("small", "", it.s + " \u00B7 " + rateText(it)));
+      meta.appendChild(itemThumb(it, true));
+      meta.appendChild(mtx);
       var btn = el("button", "c-add", ""); btn.type = "button";
       function paintBtn() {
         var on = !!enq[key(it)];
@@ -747,7 +834,7 @@
       return;
     }
     if (/(gst|tax|bill|जीएसटी|बिल)/.test(low)) {
-      appendChat("bot", "Yes! All fixed rates shown on the website include GST. Items marked \"Ask for rate\" can be confirmed on WhatsApp.");
+      appendChat("bot", "All rates shown exclude GST. Applicable GST will be charged extra as per the item. Items marked \"Ask for rate\" can be confirmed on WhatsApp.");
       return;
     }
     if (/(payment|pay|upi|cash|advance|पेमेंट|ॲडव्हान्स|रोख)/.test(low)) {
@@ -801,7 +888,7 @@
           onClick: function () { closeChat(); showRates("All", "", qt); }
         }]));
       }
-      appendChat("bot", "Here's what I found from today's live rates (GST included):", nodes);
+      appendChat("bot", "Here's what I found from today's live rates (GST extra as applicable):", nodes);
       return;
     }
 
@@ -849,8 +936,8 @@
       { sel: ".hcontact", title: "Map, WhatsApp & Call", body: "Open our Ahilyanagar location on Google Maps, chat on WhatsApp, or call us in one tap." },
       { sel: "#catbar", title: "Browse categories", body: "Explore Civil, Plumbing, Fabrication, and Sanitaryware sub-categories from here." },
       { sel: "#ticker", title: "Live rate bar", body: "Track daily cement and Polad steel rates. Red \u25B2 means price up, green \u25BC means down. Tap any item to view it." },
-      { sel: "#chips", title: "Filter Today's Rates", body: "Tap All, Cement, Steel, or any category to view live GST-inclusive rates instantly." },
-      { sel: "#list .row:not(.head) .ad", fallback: "#list", title: "Build & send enquiry", body: "Tap Add to enquiry, adjust quantity with \u2212 / +, then send your list on WhatsApp. We'll also suggest related items!" }
+      { sel: "#chips", title: "Filter Today's Rates", body: "Tap All, Cement, Steel, or any category to view live rates (excl. GST) instantly." },
+      { sel: "#list .pcard .ad", fallback: "#list", title: "Build & send enquiry", body: "Tap Add to enquiry, adjust quantity with \u2212 / +, then send your list on WhatsApp. We'll also suggest related items!" }
     ];
     return defs.filter(function (d) { return !!tourTarget(d.sel, d.fallback); });
   }

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <rect width="120" height="120" rx="14" fill="#F8FAFC"/>
+  <path d="M36 28h48l6 62H30z" fill="#FEF3C7" stroke="#0D0F2E" stroke-width="2.5"/>
+  <rect x="44" y="46" width="32" height="22" rx="4" fill="#FDD005"/>
+  <text x="60" y="61" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="800" fill="#0D0F2E">SOLN</text>
+  <text x="60" y="110" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#0D0F2E">ADHESIVE</text>
+</svg>
