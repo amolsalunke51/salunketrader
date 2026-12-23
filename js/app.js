@@ -1042,7 +1042,7 @@
   // ---------- start ----------
   function init(res) {
     items = res.list;
-    $("ratesStamp").textContent = res.live ? "Live rates from our rate sheet." : "Rates as on " + (SITE.ratesAsOn || "today") + ".";
+    $("ratesStamp").textContent = res.live ? "" : "Rates as on " + (SITE.ratesAsOn || "today") + ".";
     loadEnq();
     renderCards(); renderSubs(); renderChips(); renderList(); renderEnq(); renderMenu(); renderTicker(res.live);
     maybeAutoTour();
