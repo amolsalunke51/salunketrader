@@ -306,3 +306,47 @@ select{min-width:220px}
 .tour-back[hidden]{display:none}
 .tour-next{background:var(--green);color:#fff}
 .tour-next:hover{background:#09652d}
+
+/* ---------- smart local assistant ---------- */
+.chat-fab{position:fixed;right:18px;bottom:18px;z-index:35;display:inline-flex;align-items:center;gap:8px;border:2px solid var(--yellow);background:var(--ink);color:#fff;font:inherit;font-weight:800;font-size:15px;padding:12px 18px;border-radius:999px;cursor:pointer;box-shadow:0 10px 26px rgba(13,15,46,.32);transition:bottom .2s ease,transform .15s ease}
+.chat-fab:hover{background:#1B1F5A;transform:translateY(-2px)}
+body.has-enq .chat-fab{bottom:78px}
+.chat-win{position:fixed;right:18px;bottom:84px;z-index:60;width:min(380px,calc(100vw - 24px));height:min(540px,calc(100vh - 110px));background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 22px 55px rgba(13,15,46,.32);display:flex;flex-direction:column;overflow:hidden}
+.chat-win[hidden]{display:none}
+.chat-head{background:var(--ink);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chat-head b{display:block;font-size:16px;font-weight:800}
+.chat-head small{display:block;font-size:12px;color:#CBD5E1}
+.chat-close{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;width:32px;height:32px;border-radius:8px;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.chat-close:hover{background:rgba(255,255,255,.12)}
+.chat-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:10px 12px;background:var(--bg);border-bottom:1px solid var(--line);flex:0 0 auto}
+.chat-chips::-webkit-scrollbar{display:none}
+.chat-chips button{border:1px solid #94A3B8;background:#fff;color:var(--ink);font:inherit;font-size:12px;font-weight:700;padding:6px 11px;border-radius:999px;white-space:nowrap;cursor:pointer}
+.chat-chips button:hover{background:var(--yellow);border-color:var(--yellow);color:#111}
+.chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;background:#F8FAFC}
+.cmsg{max-width:92%;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.45;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.cmsg.user{align-self:flex-end;background:var(--ink);color:#fff;border-bottom-right-radius:4px}
+.cmsg.bot{align-self:flex-start;background:#fff;color:var(--text);border:1px solid var(--line);border-bottom-left-radius:4px}
+.cmsg p{margin:0}
+.c-items{display:flex;flex-direction:column;gap:6px}
+.c-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:9px;font-size:13px}
+.c-item-meta{min-width:0}
+.c-item-meta b{display:block;color:var(--ink);font-size:13px}
+.c-item-meta small{color:var(--muted);font-size:12px}
+.c-add{flex:0 0 auto;border:0;background:var(--green);color:#fff;font:inherit;font-weight:700;font-size:12px;padding:6px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.c-add:hover{background:#09652d}
+.c-add.on{background:#E2E8F0;color:var(--ink)}
+.c-links{display:flex;flex-wrap:wrap;gap:6px}
+.c-act{display:inline-flex;align-items:center;gap:4px;border:0;background:var(--green);color:#fff;font:inherit;font-weight:700;font-size:12px;padding:7px 11px;border-radius:8px;text-decoration:none;cursor:pointer}
+.c-act:hover{background:#09652d}
+.c-act.alt{background:var(--ink)}
+.c-act.alt:hover{background:#1B1F5A}
+.c-act.yel{background:var(--yellow);color:#111}
+.chat-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:#fff;flex:0 0 auto}
+.chat-form input{flex:1;min-width:0;padding:10px 12px;font-size:14px;border-radius:10px}
+.chat-form button{border:0;background:var(--ink);color:#fff;font:inherit;font-weight:700;font-size:14px;padding:0 16px;border-radius:10px;cursor:pointer}
+.chat-form button:hover{background:#1B1F5A}
+@media (max-width:760px){
+  .chat-fab{right:14px;bottom:14px;padding:11px 15px;font-size:14px}
+  body.has-enq .chat-fab{bottom:74px}
+  .chat-win{right:12px;left:12px;bottom:12px;width:auto;height:min(78vh,540px)}
+}

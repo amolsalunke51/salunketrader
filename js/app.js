@@ -326,6 +326,7 @@
   function renderEnq() {
     var keys = Object.keys(enq), n = keys.length;
     $("enqBar").hidden = n === 0 || !$("drawer").hidden;
+    document.body.classList.toggle("has-enq", !$("enqBar").hidden);
     $("enqCount").textContent = n + (n === 1 ? " item" : " items") + " in your enquiry";
     var box = $("enqList"); box.textContent = "";
     if (!n) box.appendChild(el("p", "empty", "Your enquiry is empty."));
@@ -364,7 +365,7 @@
     }
     $("sendWa").href = waLink(message());
   }
-  function openDrawer() { $("drawer").hidden = false; $("drawerBack").hidden = false; $("enqBar").hidden = true; renderEnq(); $("drawerClose").focus(); }
+  function openDrawer() { closeChat(); $("drawer").hidden = false; $("drawerBack").hidden = false; $("enqBar").hidden = true; document.body.classList.remove("has-enq"); renderEnq(); $("drawerClose").focus(); }
   function closeDrawer() { $("drawer").hidden = true; $("drawerBack").hidden = true; renderEnq(); }
 
 
@@ -601,6 +602,236 @@
     bar.hidden = false;
   }
 
+  // ---------- smart local assistant ----------
+  var MAPS_URL = "https://maps.app.goo.gl/TLhZz7PzJkjRMdov6?g_st=iw";
+  var CHAT_SYNONYMS = {
+    "सिमेंट": "cement", "siment": "cement", "cemnt": "cement",
+    "स्टील": "steel", "sariya": "steel", "saria": "steel", "लोखंड": "steel", "रॉड": "steel", "polad": "steel",
+    "खिळे": "khile", "khila": "khile", "nail": "khile", "nails": "khile",
+    "बाइंडिंग": "binding", "वायर": "binding", "wire": "binding",
+    "टाकी": "tank", "tanki": "tank", "टँक": "tank",
+    "पाईप": "pipe", "पाइप": "pipe",
+    "कमोड": "commod", "commode": "commod", "टॉयलेट": "toilet",
+    "बेसिन": "basin", "सिंक": "sink", "शॉवर": "shower",
+    "ब्लॉक": "aac", "blocks": "aac", "block": "aac",
+    "सोल्युशन": "sol", "सॉल्यूशन": "sol", "solution": "sol", "solvent": "sol",
+    "पाणी": "water", "वॉटरप्रूफिंग": "waterproofing", "drfixit": "fixit"
+  };
+  var CHAT_STOP = {
+    rate: 1, rates: 1, price: 1, prices: 1, bhav: 1, cost: 1, today: 1, todays: 1,
+    what: 1, is: 1, are: 1, the: 1, of: 1, for: 1, me: 1, my: 1, give: 1, tell: 1,
+    show: 1, find: 1, search: 1, please: 1, pls: 1, plz: 1, how: 1,
+    much: 1, kiti: 1, kya: 1, hai: 1, ahe: 1, che: 1, cha: 1, chi: 1, madhe: 1,
+    "भाव": 1, "रेट": 1, "किंमत": 1, "किती": 1, "आहे": 1, "आहेत": 1, "सांगा": 1, "सांग": 1, "दाखवा": 1
+  };
+  function chatItemsCard(list) {
+    var wrap = el("div", "c-items");
+    list.forEach(function (it) {
+      var row = el("div", "c-item");
+      var meta = el("div", "c-item-meta");
+      meta.appendChild(el("b", "", it.n));
+      meta.appendChild(el("small", "", it.s + " · " + rateText(it)));
+      var btn = el("button", "c-add", ""); btn.type = "button";
+      function paintBtn() {
+        var on = !!enq[key(it)];
+        btn.textContent = on ? "Added \u2713" : "+ Add";
+        btn.className = "c-add" + (on ? " on" : "");
+      }
+      paintBtn();
+      btn.addEventListener("click", function () {
+        var k = key(it);
+        if (!enq[k]) {
+          enq[k] = { it: it, qty: "1" };
+          saveEnq(); renderEnq(); renderList();
+        }
+        paintBtn();
+      });
+      row.appendChild(meta); row.appendChild(btn); wrap.appendChild(row);
+    });
+    return wrap;
+  }
+  function chatLinksRow(defs) {
+    var row = el("div", "c-links");
+    defs.forEach(function (d) {
+      if (d.onClick) {
+        var b = el("button", "c-act" + (d.cls ? " " + d.cls : ""), d.label);
+        b.type = "button";
+        b.addEventListener("click", d.onClick);
+        row.appendChild(b);
+      } else {
+        var a = el("a", "c-act" + (d.cls ? " " + d.cls : ""), d.label);
+        a.href = d.href;
+        if (d.ext) { a.target = "_blank"; a.rel = "noopener"; }
+        row.appendChild(a);
+      }
+    });
+    return row;
+  }
+  function chatByNames(names) {
+    var byName = {};
+    items.forEach(function (it) { var nm = it.n.trim().toLowerCase(); if (!byName[nm]) byName[nm] = it; });
+    var out = [];
+    names.forEach(function (n) { var it = byName[n.toLowerCase()]; if (it) out.push(it); });
+    return out;
+  }
+  function searchForChat(raw) {
+    var cleaned = raw.toLowerCase().replace(/[^\w\s\u0900-\u097F".]/g, " ");
+    var tokens = cleaned.split(/\s+/).filter(Boolean).map(function (t) {
+      return CHAT_SYNONYMS[t] || t;
+    }).filter(function (t) {
+      return !CHAT_STOP[t] && t.length > 0;
+    });
+    if (!tokens.length) return { tokens: [], matches: [] };
+    // Strict match: every meaningful word must match the item (so general sentences/questions don't dump random rates)
+    var exact = items.filter(function (it) {
+      var hay = (it.n + " " + it.s + " " + it.c).toLowerCase();
+      var hayCompact = hay.replace(/\s+/g, "");
+      return tokens.every(function (t) {
+        return hay.indexOf(t) >= 0 || hayCompact.indexOf(t) >= 0;
+      });
+    });
+    exact.sort(function (a, b) { return (b.r > 0 ? 1 : 0) - (a.r > 0 ? 1 : 0); });
+    return { tokens: tokens, matches: exact };
+  }
+  function appendChat(role, text, extraNodes) {
+    var box = $("chatMsgs");
+    var m = el("div", "cmsg " + role);
+    if (text) m.appendChild(el("p", "", text));
+    (extraNodes || []).forEach(function (n) { if (n) m.appendChild(n); });
+    box.appendChild(m);
+    box.scrollTop = box.scrollHeight;
+  }
+  function closeChat() {
+    $("chatWin").hidden = true;
+    $("chatFab").setAttribute("aria-expanded", "false");
+  }
+  function openChat() {
+    closeMenu();
+    if (!$("drawer").hidden) closeDrawer();
+    $("chatWin").hidden = false;
+    $("chatFab").setAttribute("aria-expanded", "true");
+    $("chatInp").focus();
+  }
+  function answerChat(raw) {
+    var q = raw.trim();
+    if (!q) return;
+    appendChat("user", q);
+    var low = q.toLowerCase();
+
+    if (/^(hi|hello|hey|namaste|namaskar|good morning|good evening|नमस्कार|हाय|हॅलो)[\s!.?]*$/i.test(low)) {
+      appendChat("bot", "Hello! Ask me for today's live rates (like \"Ultratech rate\", \"12 mm steel\", \"CPVC pipe\"), delivery info, shop address, or pairing suggestions.");
+      return;
+    }
+    if (/(deliver|free|transport|shipping|area|savedi|डिलिव्हरी|फ्री|पोच|पोहोच)/.test(low)) {
+      appendChat("bot", "We offer FREE delivery on 100+ bags of cement with advance payment. Service area: Ahilyanagar only.", [
+        chatLinksRow([{ label: "Order on WhatsApp", href: waLink("Hello Salunke Traders, I would like to ask about delivery."), ext: true }])
+      ]);
+      return;
+    }
+    if (/(address|location|map|direction|where|pata|patta|kothe|kuthe|visit|shop|पत्ता|लोकेशन|मॅप|दुकान|कुठे)/.test(low)) {
+      appendChat("bot", "Salunke Traders, Opposite Dream City, Nagar Kalyan Road, Ahilyanagar 414001.", [
+        chatLinksRow([
+          { label: "Open Google Maps", href: MAPS_URL, ext: true, cls: "alt" },
+          { label: "WhatsApp", href: waLink("Hello Salunke Traders, please share your shop location."), ext: true }
+        ])
+      ]);
+      return;
+    }
+    if (/(phone|number|call|whatsapp|contact|mobile|मोबाईल|नंबर|संपर्क|फोन)/.test(low)) {
+      appendChat("bot", "Phone & WhatsApp: 9146915505. Tap below to call or chat directly.", [
+        chatLinksRow([
+          { label: "Call 9146915505", href: "tel:+919146915505", cls: "alt" },
+          { label: "Chat on WhatsApp", href: waLink("Hello Salunke Traders, I have a question."), ext: true }
+        ])
+      ]);
+      return;
+    }
+    if (/(gst|tax|bill|जीएसटी|बिल)/.test(low)) {
+      appendChat("bot", "Yes! All fixed rates shown on the website include GST. Items marked \"Ask for rate\" can be confirmed on WhatsApp.");
+      return;
+    }
+    if (/(payment|pay|upi|cash|advance|पेमेंट|ॲडव्हान्स|रोख)/.test(low)) {
+      appendChat("bot", "Free delivery on 100+ bags of cement requires advance payment. Message us on WhatsApp for payment options and order confirmation.", [
+        chatLinksRow([{ label: "Ask on WhatsApp", href: waLink("Hello Salunke Traders, please share payment details."), ext: true }])
+      ]);
+      return;
+    }
+    if (/(with |sobat|lagte|suggest|pair|सोबत|लागते|सजेशन)/.test(low)) {
+      if (/(cement|सिमेंट)/.test(low)) {
+        appendChat("bot", "Customers buying cement usually also need these items:", [
+          chatItemsCard(chatByNames(["Binding wire", '2.5" khile', '3" khile', "10 mm steel", "12 mm steel"]))
+        ]);
+        return;
+      }
+      if (/(aac|block|ब्लॉक)/.test(low)) {
+        appendChat("bot", "With AAC blocks, you'll also need:", [
+          chatItemsCard(chatByNames(["AAC Block chemical 40kg"]))
+        ]);
+        return;
+      }
+      if (/(cpvc)/.test(low)) {
+        appendChat("bot", "For CPVC pipes & fittings, we recommend:", [
+          chatItemsCard(chatByNames(["118ml easy fix c sol tin", "118ml c soln solvaso", "Taplon tape"]))
+        ]);
+        return;
+      }
+      if (/(upvc)/.test(low)) {
+        appendChat("bot", "For UPVC pipes & fittings, we recommend:", [
+          chatItemsCard(chatByNames(["118ml u soln solvaso", "Paras 120ml easy fix u soln tin", "Taplon tape"]))
+        ]);
+        return;
+      }
+      if (/(steel|स्टील|sariya)/.test(low)) {
+        appendChat("bot", "With steel bars, customers usually add:", [
+          chatItemsCard(chatByNames(["Binding wire", '2.5" khile', '3" khile']))
+        ]);
+        return;
+      }
+    }
+
+    var res = searchForChat(q);
+    if (res.matches.length) {
+      var top = res.matches.slice(0, 5);
+      var nodes = [chatItemsCard(top)];
+      if (res.matches.length > 5) {
+        var qt = res.tokens.join(" ");
+        nodes.push(chatLinksRow([{
+          label: "View all " + res.matches.length + " items in rates",
+          cls: "yel",
+          onClick: function () { closeChat(); showRates("All", "", qt); }
+        }]));
+      }
+      appendChat("bot", "Here's what I found from today's live rates (GST included):", nodes);
+      return;
+    }
+
+    appendChat("bot", "\u092E\u0940 \u092B\u0915\u094D\u0924 \u0924\u0941\u092E\u094D\u0939\u093E\u0932\u093E \u092A\u094D\u0930\u0949\u0921\u0915\u094D\u091F\u091A\u094D\u092F\u093E \u0930\u0947\u091F\u092C\u0926\u094D\u0926\u0932\u091A \u0917\u093E\u0908\u0921 \u0915\u0930\u0942 \u0936\u0915\u0924\u0947. \u092E\u093E\u092B\u0940 \u0905\u0938\u093E\u0935\u0940.", [
+      chatLinksRow([
+        { label: "Ask on WhatsApp", href: waLink("Hello Salunke Traders, my question is: " + q), ext: true },
+        { label: "Call 9146915505", href: "tel:+919146915505", cls: "alt" }
+      ])
+    ]);
+  }
+  function initChat() {
+    var fab = $("chatFab"), win = $("chatWin"), form = $("chatForm"), inp = $("chatInp");
+    if (!fab || !win) return;
+    appendChat("bot", "Namaskar! I'm Engineer Sneha. Ask me for today's live rates, delivery details, shop address, or what items go together.");
+    fab.addEventListener("click", function () { if (win.hidden) openChat(); else closeChat(); });
+    $("chatClose").addEventListener("click", closeChat);
+    Array.prototype.forEach.call($("chatChips").querySelectorAll("button[data-ask]"), function (b) {
+      b.addEventListener("click", function () { answerChat(b.getAttribute("data-ask")); });
+    });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var v = inp.value;
+      inp.value = "";
+      answerChat(v);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !win.hidden && !tour.active) closeChat();
+    });
+  }
+
   // ---------- quick guided tour ----------
   var TOUR_KEY = "salunke_tour_done";
   var tour = { active: false, idx: 0, steps: [], scrollTimer: null };
@@ -673,6 +904,7 @@
   }
   function startTour() {
     closeMenu();
+    closeChat();
     if (!$("drawer").hidden) closeDrawer();
     tour.steps = buildTourSteps();
     if (!tour.steps.length) return;
@@ -748,6 +980,7 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openBtn) { var b = openBtn; closeMenu(); b.focus(); } });
     initSlider();
     initBubbles();
+    initChat();
     initTour();
     load().then(init);
   });

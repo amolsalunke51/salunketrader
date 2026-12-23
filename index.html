@@ -224,6 +224,35 @@
   </div>
 </div>
 
+<button class="chat-fab" id="chatFab" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="chatWin" aria-label="Ask Engineer Sneha">
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+  <span>Ask us</span>
+</button>
+
+<section class="chat-win" id="chatWin" hidden role="dialog" aria-label="Engineer Sneha">
+  <div class="chat-head">
+    <div>
+      <b>Engineer Sneha</b>
+      <small>Live rates &amp; quick help</small>
+    </div>
+    <button class="chat-close" id="chatClose" type="button" aria-label="Close assistant">&#10005;</button>
+  </div>
+  <div class="chat-chips" id="chatChips">
+    <button type="button" data-ask="Cement rates">Cement rates</button>
+    <button type="button" data-ask="Steel rates">Steel rates</button>
+    <button type="button" data-ask="Free delivery?">Delivery info</button>
+    <button type="button" data-ask="Shop address">Address</button>
+    <button type="button" data-ask="What goes with cement?">Cement items</button>
+    <button type="button" data-ask="Is GST included?">GST info</button>
+  </div>
+  <div class="chat-msgs" id="chatMsgs" aria-live="polite"></div>
+  <form class="chat-form" id="chatForm">
+    <label class="sr" for="chatInp">Ask a question</label>
+    <input id="chatInp" type="text" placeholder="Ask rate, delivery, address..." autocomplete="off">
+    <button type="submit" aria-label="Send">Send</button>
+  </form>
+</section>
+
 <script src="js/config.js"></script>
 <script src="data/items.js"></script>
 <script src="js/app.js"></script>
