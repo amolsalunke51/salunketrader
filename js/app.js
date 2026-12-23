@@ -416,7 +416,13 @@
   function renderEnq() {
     var keys = Object.keys(enq), n = keys.length;
     $("enqBar").hidden = n === 0 || !$("drawer").hidden;
-    document.body.classList.toggle("has-enq", !$("enqBar").hidden);
+    var barOpen = !$("enqBar").hidden;
+    document.body.classList.toggle("has-enq", barOpen);
+    if (barOpen) {
+      document.body.style.setProperty("--enq-h", $("enqBar").offsetHeight + "px");
+    } else {
+      document.body.style.removeProperty("--enq-h");
+    }
     $("enqCount").textContent = n + (n === 1 ? " item" : " items") + " in your enquiry";
     var box = $("enqList"); box.textContent = "";
     if (!n) box.appendChild(el("p", "empty", "Your enquiry is empty."));
@@ -1258,6 +1264,11 @@
     });
     window.addEventListener("popstate", checkPdpHash);
     window.addEventListener("hashchange", checkPdpHash);
+    window.addEventListener("resize", function () {
+      if (document.body.classList.contains("has-enq")) {
+        document.body.style.setProperty("--enq-h", $("enqBar").offsetHeight + "px");
+      }
+    });
     document.addEventListener("click", function (e) { if (openBtn && !e.target.closest("#catbar")) closeMenu(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openBtn) { var b = openBtn; closeMenu(); b.focus(); } });
     initSlider();

@@ -394,7 +394,8 @@ body.pdp-open main > :not(#pdp){display:none!important}
 /* ---------- smart local assistant ---------- */
 .chat-fab{position:fixed;right:18px;bottom:18px;z-index:35;display:inline-flex;align-items:center;gap:8px;border:2px solid var(--yellow);background:var(--ink);color:#fff;font:inherit;font-weight:800;font-size:15px;padding:12px 18px;border-radius:999px;cursor:pointer;box-shadow:0 10px 26px rgba(13,15,46,.32);transition:bottom .2s ease,transform .15s ease}
 .chat-fab:hover{background:#1B1F5A;transform:translateY(-2px)}
-body.has-enq .chat-fab{bottom:78px}
+body.has-enq .chat-fab{bottom:calc(var(--enq-h, 84px) + 14px)}
+body.has-enq{padding-bottom:calc(var(--enq-h, 84px) + 16px)}
 .chat-win{position:fixed;right:18px;bottom:84px;z-index:60;width:min(380px,calc(100vw - 24px));height:min(540px,calc(100vh - 110px));background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 22px 55px rgba(13,15,46,.32);display:flex;flex-direction:column;overflow:hidden}
 .chat-win[hidden]{display:none}
 .chat-head{background:var(--ink);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -431,6 +432,6 @@ body.has-enq .chat-fab{bottom:78px}
 .chat-form button:hover{background:#1B1F5A}
 @media (max-width:760px){
   .chat-fab{right:14px;bottom:14px;padding:11px 15px;font-size:14px}
-  body.has-enq .chat-fab{bottom:74px}
+  body.has-enq .chat-fab{bottom:calc(var(--enq-h, 88px) + 14px)}
   .chat-win{right:12px;left:12px;bottom:12px;width:auto;height:min(78vh,540px)}
 }
