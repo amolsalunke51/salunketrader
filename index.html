@@ -38,7 +38,7 @@
 
 <nav class="catbar" id="catbar" aria-label="Categories">
   <div class="catbar-in" id="catMenu"></div>
-  <div class="catbar-links"><a href="#rates">Rates</a><a href="#about">About us</a><a href="#contact">Contact</a></div>
+  <div class="catbar-links"><a href="#rates">Rates</a><a href="#about">About us</a><a href="#contact">Contact</a><button class="tour-link" type="button" data-tour-start>Guide</button></div>
   <div class="dd-panel" id="ddPanel" hidden></div>
 </nav>
 
@@ -188,7 +188,7 @@
 
 </main>
 
-<footer class="footer"><span>Salunke Traders. We support your building efforts.</span><span>Rates include GST. Delivery in Ahilyanagar only.</span></footer>
+<footer class="footer"><span>Salunke Traders. We support your building efforts.</span><span>Rates include GST. Delivery in Ahilyanagar only. · <button class="tour-foot" type="button" data-tour-start>Take a quick tour</button></span></footer>
 
 <div class="enq-bar" id="enqBar" hidden>
   <span id="enqCount"></span>
@@ -206,6 +206,23 @@
     <button class="link-btn" id="clearEnq" type="button">Clear enquiry</button>
   </div>
 </aside>
+
+<div class="tour-wrap" id="tourWrap" hidden role="dialog" aria-modal="true" aria-labelledby="tourTitle">
+  <div class="tour-backdrop" id="tourBackdrop"></div>
+  <div class="tour-spot" id="tourSpot" aria-hidden="true"></div>
+  <div class="tour-pop" id="tourPop">
+    <div class="tour-top">
+      <span class="tour-step" id="tourStep">1 / 6</span>
+      <button class="tour-skip" id="tourSkip" type="button">Skip</button>
+    </div>
+    <h3 id="tourTitle"></h3>
+    <p id="tourBody"></p>
+    <div class="tour-actions">
+      <button class="tour-btn tour-back" id="tourBack" type="button">Back</button>
+      <button class="tour-btn tour-next" id="tourNext" type="button">Next</button>
+    </div>
+  </div>
+</div>
 
 <script src="js/config.js"></script>
 <script src="data/items.js"></script>

@@ -601,12 +601,132 @@
     bar.hidden = false;
   }
 
+  // ---------- quick guided tour ----------
+  var TOUR_KEY = "salunke_tour_done";
+  var tour = { active: false, idx: 0, steps: [], scrollTimer: null };
+  function tourTarget(sel, fallback) {
+    var node = document.querySelector(sel);
+    if (!node && fallback) node = document.querySelector(fallback);
+    if (!node) return null;
+    if (node.hidden) return null;
+    var r = node.getBoundingClientRect();
+    return (r.width > 0 && r.height > 0) ? node : null;
+  }
+  function buildTourSteps() {
+    var defs = [
+      { sel: "#hsearch", title: "Search any item", body: "Type a product name or size (like 12 mm steel or CPVC) to jump right to its rate." },
+      { sel: ".hcontact", title: "Map, WhatsApp & Call", body: "Open our Ahilyanagar location on Google Maps, chat on WhatsApp, or call us in one tap." },
+      { sel: "#catbar", title: "Browse categories", body: "Explore Civil, Plumbing, Fabrication, and Sanitaryware sub-categories from here." },
+      { sel: "#ticker", title: "Live rate bar", body: "Track daily cement and Polad steel rates. Red \u25B2 means price up, green \u25BC means down. Tap any item to view it." },
+      { sel: "#chips", title: "Filter Today's Rates", body: "Tap All, Cement, Steel, or any category to view live GST-inclusive rates instantly." },
+      { sel: "#list .row:not(.head) .ad", fallback: "#list", title: "Build & send enquiry", body: "Tap Add to enquiry, adjust quantity with \u2212 / +, then send your list on WhatsApp. We'll also suggest related items!" }
+    ];
+    return defs.filter(function (d) { return !!tourTarget(d.sel, d.fallback); });
+  }
+  function positionTour() {
+    if (!tour.active) return;
+    var step = tour.steps[tour.idx];
+    if (!step) return;
+    var node = tourTarget(step.sel, step.fallback);
+    if (!node) return;
+    var r = node.getBoundingClientRect();
+    var pad = 6;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var spot = $("tourSpot"), pop = $("tourPop");
+    var left = Math.max(4, r.left - pad);
+    var top = Math.max(4, r.top - pad);
+    var width = Math.min(vw - 8, r.width + pad * 2);
+    var height = Math.min(vh - 8, r.height + pad * 2);
+    spot.style.top = top + "px";
+    spot.style.left = left + "px";
+    spot.style.width = width + "px";
+    spot.style.height = height + "px";
+
+    var pw = pop.offsetWidth || Math.min(340, vw - 24);
+    var ph = pop.offsetHeight || 180;
+    var popLeft = Math.max(12, Math.min(left, vw - pw - 12));
+    var below = top + height + 14;
+    var above = top - ph - 14;
+    var popTop;
+    if (below + ph <= vh - 12) popTop = below;
+    else if (above >= 12) popTop = above;
+    else popTop = Math.max(12, vh - ph - 12);
+    pop.style.left = popLeft + "px";
+    pop.style.top = popTop + "px";
+  }
+  function renderTourStep() {
+    var step = tour.steps[tour.idx];
+    if (!step) { closeTour(true); return; }
+    $("tourStep").textContent = (tour.idx + 1) + " / " + tour.steps.length;
+    $("tourTitle").textContent = step.title;
+    $("tourBody").textContent = step.body;
+    $("tourBack").hidden = tour.idx === 0;
+    $("tourNext").textContent = tour.idx === tour.steps.length - 1 ? "Done" : "Next";
+    var node = tourTarget(step.sel, step.fallback);
+    if (node) {
+      node.scrollIntoView({ behavior: "smooth", block: "center" });
+      positionTour();
+      clearTimeout(tour.scrollTimer);
+      tour.scrollTimer = setTimeout(positionTour, 360);
+      setTimeout(positionTour, 650);
+    }
+  }
+  function startTour() {
+    closeMenu();
+    if (!$("drawer").hidden) closeDrawer();
+    tour.steps = buildTourSteps();
+    if (!tour.steps.length) return;
+    tour.idx = 0;
+    tour.active = true;
+    $("tourWrap").hidden = false;
+    renderTourStep();
+    $("tourNext").focus();
+  }
+  function closeTour(markDone) {
+    tour.active = false;
+    clearTimeout(tour.scrollTimer);
+    $("tourWrap").hidden = true;
+    if (markDone) {
+      try { localStorage.setItem(TOUR_KEY, "1"); } catch (e) {}
+    }
+  }
+  function initTour() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-tour-start]"), function (b) {
+      b.addEventListener("click", function () { startTour(); });
+    });
+    $("tourSkip").addEventListener("click", function () { closeTour(true); });
+    $("tourBackdrop").addEventListener("click", function () { closeTour(true); });
+    $("tourBack").addEventListener("click", function () {
+      if (tour.idx > 0) { tour.idx--; renderTourStep(); }
+    });
+    $("tourNext").addEventListener("click", function () {
+      if (tour.idx < tour.steps.length - 1) { tour.idx++; renderTourStep(); }
+      else closeTour(true);
+    });
+    window.addEventListener("resize", positionTour);
+    window.addEventListener("scroll", function () { if (tour.active) requestAnimationFrame(positionTour); }, { passive: true });
+    document.addEventListener("keydown", function (e) {
+      if (!tour.active) return;
+      if (e.key === "Escape") closeTour(true);
+      else if (e.key === "ArrowRight") {
+        if (tour.idx < tour.steps.length - 1) { tour.idx++; renderTourStep(); }
+        else closeTour(true);
+      } else if (e.key === "ArrowLeft" && tour.idx > 0) { tour.idx--; renderTourStep(); }
+    });
+  }
+  function maybeAutoTour() {
+    var seen = false;
+    try { seen = !!localStorage.getItem(TOUR_KEY); } catch (e) {}
+    if (!seen) setTimeout(startTour, 700);
+  }
+
   // ---------- start ----------
   function init(res) {
     items = res.list;
     $("ratesStamp").textContent = res.live ? "Live rates from our rate sheet." : "Rates as on " + (SITE.ratesAsOn || "today") + ".";
     loadEnq();
     renderCards(); renderSubs(); renderChips(); renderList(); renderEnq(); renderMenu(); renderTicker(res.live);
+    maybeAutoTour();
   }
   document.addEventListener("DOMContentLoaded", function () {
     Array.prototype.forEach.call(document.querySelectorAll("[data-wa]"), function (a) {
@@ -628,6 +748,7 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openBtn) { var b = openBtn; closeMenu(); b.focus(); } });
     initSlider();
     initBubbles();
+    initTour();
     load().then(init);
   });
 })();
