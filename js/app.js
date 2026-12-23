@@ -48,14 +48,23 @@
   function fromSheet(text) {
     var rows = parseCSV(text), head = rows.shift().map(function (h) { return h.trim().toLowerCase(); });
     var ci = head.indexOf("category"), si = head.indexOf("sub-category"), ni = head.indexOf("item"),
-        ui = head.indexOf("unit"), ri = head.indexOf("rate");
+        ui = head.indexOf("unit"), ri = head.indexOf("rate"),
+        pi = -1;
+    ["prev rate", "previous rate", "prev", "old rate", "last rate", "yesterday rate"].some(function (label) {
+      var idx = head.indexOf(label);
+      if (idx >= 0) { pi = idx; return true; }
+      return false;
+    });
     if (ci < 0 || ni < 0 || ri < 0) throw new Error("Sheet columns not found");
     var out = [];
     rows.forEach(function (r) {
       var n = (r[ni] || "").trim(), c = (r[ci] || "").trim();
       if (!n || CATS.indexOf(c) < 0) return;
       var rate = parseFloat(String(r[ri] || "").replace(/[^0-9.]/g, ""));
-      out.push({ c: c, s: (r[si] || "").trim() || "Other", n: n, u: (r[ui] || "").trim() || "Nos", r: isNaN(rate) ? 0 : rate });
+      var prev = pi >= 0 ? parseFloat(String(r[pi] || "").replace(/[^0-9.]/g, "")) : NaN;
+      var rowObj = { c: c, s: (r[si] || "").trim() || "Other", n: n, u: (r[ui] || "").trim() || "Nos", r: isNaN(rate) ? 0 : rate };
+      if (!isNaN(prev) && prev > 0) rowObj.p = prev;
+      out.push(rowObj);
     });
     if (!out.length) throw new Error("Sheet is empty");
     return out;
@@ -373,12 +382,66 @@
     if (reduceMotion()) frame(false); else loop();
   }
 
+  // ---------- moving rate ticker ----------
+  function renderTicker(isLive) {
+    var bar = $("ticker"), track = $("tickerTrack"), badge = $("tickerBadge");
+    if (!bar || !track) return;
+    var demoPrev = SITE.tickerPrevRates || {};
+    var entries = [];
+
+    items.forEach(function (it) {
+      if (it.c === "Civil" && it.s === "Cement" && it.r > 0 && it.n.trim().toLowerCase() !== "cement per kg") {
+        var prev = it.p > 0 ? it.p : (demoPrev[it.n] > 0 ? Number(demoPrev[it.n]) : 0);
+        entries.push({ label: it.n, r: it.r, u: it.u, p: prev, cat: "Civil", sub: "Cement", q: it.n });
+      }
+    });
+
+    var steel = items.find(function (it) { return it.c === "Civil" && it.s === "Steel" && /^10\s*mm\s*steel$/i.test(it.n.trim()); })
+      || items.find(function (it) { return it.c === "Civil" && it.s === "Steel" && /^12\s*mm\s*steel$/i.test(it.n.trim()); })
+      || items.find(function (it) { return it.c === "Civil" && it.s === "Steel" && /^16\s*mm\s*steel$/i.test(it.n.trim()); });
+    if (steel && steel.r > 0) {
+      var stLabel = "Polad Steel 10/12/16 mm";
+      var stPrev = steel.p > 0 ? steel.p : (demoPrev[stLabel] > 0 ? Number(demoPrev[stLabel]) : (demoPrev[steel.n] > 0 ? Number(demoPrev[steel.n]) : 0));
+      entries.push({ label: stLabel, r: steel.r, u: steel.u, p: stPrev, cat: "Civil", sub: "Steel", q: "" });
+    }
+
+    if (!entries.length) { bar.hidden = true; return; }
+    if (badge) badge.textContent = isLive ? "LIVE RATES" : "TODAY'S RATES";
+
+    function buildGroup(isClone) {
+      var g = el("div", "ticker-group");
+      if (isClone) g.setAttribute("aria-hidden", "true");
+      entries.forEach(function (e) {
+        var btn = el("button", "tk-item"); btn.type = "button";
+        if (isClone) btn.tabIndex = -1;
+        btn.appendChild(el("span", "tk-name", e.label));
+        btn.appendChild(el("span", "tk-price", money(e.r) + (e.u === "kg" ? "/kg" : "")));
+        if (e.p > 0 && e.r !== e.p) {
+          var up = e.r > e.p;
+          var diff = Math.abs(e.r - e.p);
+          var diffTxt = diff ? " " + money(diff) : "";
+          // Buyer-friendly colors: price UP = red ▲, price DOWN = green ▼
+          btn.appendChild(el("span", "tk-chg " + (up ? "up" : "down"), (up ? "\u25B2" : "\u25BC") + diffTxt));
+          btn.setAttribute("aria-label", e.label + " " + money(e.r) + ", " + (up ? "up " : "down ") + money(diff) + " from previous rate");
+        }
+        btn.addEventListener("click", function () { showRates(e.cat, e.sub, e.q); });
+        g.appendChild(btn);
+      });
+      return g;
+    }
+
+    track.textContent = "";
+    track.appendChild(buildGroup(false));
+    track.appendChild(buildGroup(true));
+    bar.hidden = false;
+  }
+
   // ---------- start ----------
   function init(res) {
     items = res.list;
     $("ratesStamp").textContent = res.live ? "Live rates from our rate sheet." : "Rates as on " + (SITE.ratesAsOn || "today") + ".";
     loadEnq();
-    renderCards(); renderSubs(); renderChips(); renderList(); renderEnq(); renderMenu();
+    renderCards(); renderSubs(); renderChips(); renderList(); renderEnq(); renderMenu(); renderTicker(res.live);
   }
   document.addEventListener("DOMContentLoaded", function () {
     Array.prototype.forEach.call(document.querySelectorAll("[data-wa]"), function (a) {

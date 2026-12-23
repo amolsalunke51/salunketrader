@@ -232,3 +232,33 @@ select{min-width:220px}
 /* ---------- bubbles ---------- */
 .bubbles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 .slides{position:relative;z-index:1}
+
+/* ---------- moving rate ticker ---------- */
+.ticker{display:flex;align-items:stretch;background:#07091E;color:#fff;border-bottom:2px solid var(--yellow);overflow:hidden;font-size:14px;line-height:1}
+.ticker[hidden]{display:none}
+.ticker-badge{flex:0 0 auto;background:var(--yellow);color:#111;font-weight:800;font-size:11px;letter-spacing:.8px;padding:0 16px;display:flex;align-items:center;white-space:nowrap;z-index:2}
+.ticker-viewport{flex:1;min-width:0;overflow:hidden;position:relative}
+.ticker-viewport::before,.ticker-viewport::after{content:"";position:absolute;top:0;bottom:0;width:28px;pointer-events:none;z-index:1}
+.ticker-viewport::before{left:0;background:linear-gradient(to right,#07091E,transparent)}
+.ticker-viewport::after{right:0;background:linear-gradient(to left,#07091E,transparent)}
+.ticker-track{display:flex;width:max-content;animation:tickerScroll 48s linear infinite}
+.ticker:hover .ticker-track,.ticker:focus-within .ticker-track{animation-play-state:paused}
+.ticker-group{display:flex;align-items:center}
+.tk-item{display:inline-flex;align-items:center;gap:8px;border:0;background:none;color:#fff;font:inherit;font-size:14px;padding:12px 20px;cursor:pointer;white-space:nowrap;border-right:1px solid rgba(255,255,255,.12)}
+.tk-item:hover,.tk-item:focus-visible{background:rgba(255,255,255,.08)}
+.tk-item:focus-visible{outline-offset:-3px}
+.tk-name{font-weight:600;color:#E2E8F0}
+.tk-price{font-weight:800;color:#fff}
+.tk-chg{display:inline-flex;align-items:center;gap:3px;font-weight:800;font-size:13px;padding:3px 7px;border-radius:6px}
+.tk-chg.up{color:#FF6B6B;background:rgba(255,107,107,.14)}
+.tk-chg.down{color:#4ADE80;background:rgba(74,222,128,.14)}
+@keyframes tickerScroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (max-width:760px){
+  .ticker-badge{font-size:10px;padding:0 10px}
+  .tk-item{padding:11px 14px;font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ticker-viewport{overflow-x:auto}
+  .ticker-track{animation:none}
+  .ticker-group[aria-hidden="true"]{display:none}
+}
