@@ -419,7 +419,8 @@ body.has-enq{padding-bottom:calc(var(--enq-h, 84px) + 16px)}
 .c-item-meta small{color:var(--muted);font-size:12px}
 .c-add{flex:0 0 auto;border:0;background:var(--green);color:#fff;font:inherit;font-weight:700;font-size:12px;padding:6px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
 .c-add:hover{background:#09652d}
-.c-add.on{background:#E2E8F0;color:var(--ink)}
+.c-add.on{background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5}
+.c-add.on:hover{background:#B91C1C;color:#fff;border-color:#B91C1C}
 .c-links{display:flex;flex-wrap:wrap;gap:6px}
 .c-act{display:inline-flex;align-items:center;gap:4px;border:0;background:var(--green);color:#fff;font:inherit;font-weight:700;font-size:12px;padding:7px 11px;border-radius:8px;text-decoration:none;cursor:pointer}
 .c-act:hover{background:#09652d}

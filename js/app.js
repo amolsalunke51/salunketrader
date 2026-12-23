@@ -463,6 +463,17 @@
       box.appendChild(sbox);
     }
     $("sendWa").href = waLink(message());
+    syncChatBtns();
+  }
+  function syncChatBtns() {
+    var box = $("chatMsgs");
+    if (!box) return;
+    Array.prototype.forEach.call(box.querySelectorAll(".c-add[data-k]"), function (b) {
+      var on = !!enq[b.getAttribute("data-k")];
+      b.textContent = on ? "Remove" : "+ Add";
+      b.className = "c-add" + (on ? " on" : "");
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
   }
   function openDrawer() { closeChat(); $("drawer").hidden = false; $("drawerBack").hidden = false; $("enqBar").hidden = true; document.body.classList.remove("has-enq"); renderEnq(); $("drawerClose").focus(); }
   function closeDrawer() { $("drawer").hidden = true; $("drawerBack").hidden = true; renderEnq(); }
@@ -898,19 +909,22 @@
       mtx.appendChild(el("small", "", it.s + " \u00B7 " + rateText(it)));
       meta.appendChild(itemThumb(it, true));
       meta.appendChild(mtx);
+      var k = key(it);
       var btn = el("button", "c-add", ""); btn.type = "button";
+      btn.setAttribute("data-k", k);
       function paintBtn() {
-        var on = !!enq[key(it)];
-        btn.textContent = on ? "Added \u2713" : "+ Add";
+        var on = !!enq[k];
+        btn.textContent = on ? "Remove" : "+ Add";
         btn.className = "c-add" + (on ? " on" : "");
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.setAttribute("aria-label", (on ? "Remove " : "Add ") + it.n + (on ? " from enquiry" : " to enquiry"));
       }
       paintBtn();
       btn.addEventListener("click", function () {
-        var k = key(it);
-        if (!enq[k]) {
-          enq[k] = { it: it, qty: "1" };
-          saveEnq(); renderEnq(); renderList();
-        }
+        if (enq[k]) delete enq[k];
+        else enq[k] = { it: it, qty: "1" };
+        saveEnq(); renderEnq(); renderList();
+        if (pdpItem) paintPdpCta(pdpItem);
         paintBtn();
       });
       row.appendChild(meta); row.appendChild(btn); wrap.appendChild(row);
