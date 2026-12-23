@@ -241,10 +241,12 @@ select{min-width:220px}
 .ticker-viewport::before,.ticker-viewport::after{content:"";position:absolute;top:0;bottom:0;width:28px;pointer-events:none;z-index:1}
 .ticker-viewport::before{left:0;background:linear-gradient(to right,#07091E,transparent)}
 .ticker-viewport::after{right:0;background:linear-gradient(to left,#07091E,transparent)}
-.ticker-track{display:flex;width:max-content;animation:tickerScroll 48s linear infinite}
-.ticker:hover .ticker-track,.ticker:focus-within .ticker-track{animation-play-state:paused}
-.ticker-group{display:flex;align-items:center}
-.tk-item{display:inline-flex;align-items:center;gap:8px;border:0;background:none;color:#fff;font:inherit;font-size:14px;padding:12px 20px;cursor:pointer;white-space:nowrap;border-right:1px solid rgba(255,255,255,.12)}
+.ticker-track{display:flex;flex-wrap:nowrap;width:max-content;will-change:transform;animation:tickerScroll 44s linear infinite;-webkit-animation:tickerScroll 44s linear infinite}
+@media (hover:hover) and (pointer:fine){
+  .ticker:hover .ticker-track,.ticker:focus-within .ticker-track{animation-play-state:paused;-webkit-animation-play-state:paused}
+}
+.ticker-group{display:flex;align-items:center;flex:0 0 auto}
+.tk-item{display:inline-flex;align-items:center;gap:8px;border:0;background:none;color:#fff;font:inherit;font-size:14px;padding:12px 20px;cursor:pointer;white-space:nowrap;border-right:1px solid rgba(255,255,255,.12);flex:0 0 auto}
 .tk-item:hover,.tk-item:focus-visible{background:rgba(255,255,255,.08)}
 .tk-item:focus-visible{outline-offset:-3px}
 .tk-name{font-weight:600;color:#E2E8F0}
@@ -252,13 +254,10 @@ select{min-width:220px}
 .tk-chg{display:inline-flex;align-items:center;gap:3px;font-weight:800;font-size:13px;padding:3px 7px;border-radius:6px}
 .tk-chg.up{color:#FF6B6B;background:rgba(255,107,107,.14)}
 .tk-chg.down{color:#4ADE80;background:rgba(74,222,128,.14)}
-@keyframes tickerScroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@-webkit-keyframes tickerScroll{from{-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0)}to{-webkit-transform:translate3d(-50%,0,0);transform:translate3d(-50%,0,0)}}
+@keyframes tickerScroll{from{-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0)}to{-webkit-transform:translate3d(-50%,0,0);transform:translate3d(-50%,0,0)}}
 @media (max-width:760px){
   .ticker-badge{font-size:10px;padding:0 10px}
   .tk-item{padding:11px 14px;font-size:13px}
-}
-@media (prefers-reduced-motion:reduce){
-  .ticker-viewport{overflow-x:auto}
-  .ticker-track{animation:none}
-  .ticker-group[aria-hidden="true"]{display:none}
+  .ticker-track{animation-duration:32s;-webkit-animation-duration:32s}
 }
