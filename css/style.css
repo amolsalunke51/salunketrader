@@ -119,6 +119,15 @@ select{min-width:220px}
 .eitem input{padding:9px 8px;text-align:center}
 .rm{border:0;background:none;color:#B91C1C;font:inherit;font-weight:700;cursor:pointer;padding:6px}
 .drawer-foot{padding:16px 20px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.sugg-box{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)}
+.sugg-title{margin:0 0 10px;font-size:13px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--muted)}
+.sugg-list{display:flex;flex-direction:column;gap:8px}
+.sugg-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;font-size:14px}
+.sugg-meta{min-width:0}
+.sugg-meta b{display:block;color:var(--ink);font-size:14px;overflow-wrap:anywhere}
+.sugg-meta small{color:var(--muted);font-size:12px}
+.sugg-add{flex:0 0 auto;border:0;background:var(--green);color:#fff;font:inherit;font-weight:700;font-size:13px;padding:8px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.sugg-add:hover{background:#09652d}
 .link-btn{border:0;background:none;color:var(--muted);font:inherit;text-decoration:underline;cursor:pointer;padding:4px}
 
 @media (max-width:760px){

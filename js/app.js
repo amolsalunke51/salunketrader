@@ -270,6 +270,59 @@
     return lines.join("\n");
   }
   function waLink(text) { return "https://wa.me/" + WA + (text ? "?text=" + encodeURIComponent(text) : ""); }
+  var SUGGEST_RULES = [
+    {
+      match: function (it) { return it.c === "Civil" && it.s === "Cement"; },
+      names: ["Binding wire", '2.5" khile', '3" khile', "10 mm steel", "12 mm steel", "8 mm steel"]
+    },
+    {
+      match: function (it) { return it.s === "AAC Block" && !/chem/i.test(it.n); },
+      names: ["AAC Block chemical 40kg"]
+    },
+    {
+      match: function (it) { return it.c === "Civil" && it.s === "Steel"; },
+      names: ["Binding wire", '2.5" khile', '3" khile']
+    },
+    {
+      match: function (it) { return it.c === "Plumbing" && it.s === "CPVC"; },
+      names: ["118ml easy fix c sol tin", "118ml c soln solvaso", "59ml easy fix C soln tin", "Taplon tape"]
+    },
+    {
+      match: function (it) { return it.c === "Plumbing" && it.s === "UPVC"; },
+      names: ["118ml u soln solvaso", "Paras 120ml easy fix u soln tin", "59ml easy fix U soln tin", "Taplon tape"]
+    },
+    {
+      match: function (it) { return it.c === "Plumbing" && it.s === "SWR"; },
+      names: ["Paras swr lubricant 250gm", "118ml u soln solvaso"]
+    },
+    {
+      match: function (it) { return it.c === "Plumbing" && !/sol|taplon|lubricant/i.test(it.n); },
+      names: ["118ml easy fix c sol tin", "118ml u soln solvaso", "Taplon tape", "Commod floor mount wh cava", "14 x 11 basin white", '4" ss shower', "Flush tank p b captain"]
+    }
+  ];
+  function getSuggestions() {
+    var keys = Object.keys(enq);
+    if (!keys.length) return [];
+    var byName = {};
+    items.forEach(function (it) {
+      var nm = it.n.trim().toLowerCase();
+      if (!byName[nm]) byName[nm] = it;
+    });
+    var seen = {}, out = [];
+    function pushName(name) {
+      var it = byName[name.trim().toLowerCase()];
+      if (!it) return;
+      var k = key(it);
+      if (enq[k] || seen[k]) return;
+      seen[k] = 1;
+      out.push(it);
+    }
+    SUGGEST_RULES.forEach(function (rule) {
+      var hit = keys.some(function (k) { return rule.match(enq[k].it); });
+      if (hit) rule.names.forEach(pushName);
+    });
+    return out.slice(0, 6);
+  }
   function renderEnq() {
     var keys = Object.keys(enq), n = keys.length;
     $("enqBar").hidden = n === 0 || !$("drawer").hidden;
@@ -288,6 +341,27 @@
       rm.addEventListener("click", function () { delete enq[k]; saveEnq(); renderEnq(); renderList(); if (!Object.keys(enq).length) closeDrawer(); });
       row.appendChild(t); row.appendChild(q); row.appendChild(rm); box.appendChild(row);
     });
+    var suggs = getSuggestions();
+    if (suggs.length) {
+      var sbox = el("div", "sugg-box");
+      sbox.appendChild(el("p", "sugg-title", "You may also need"));
+      var slist = el("div", "sugg-list");
+      suggs.forEach(function (it) {
+        var card = el("div", "sugg-item");
+        var meta = el("div", "sugg-meta");
+        meta.appendChild(el("b", "", it.n));
+        meta.appendChild(el("small", "", rateText(it)));
+        var btn = el("button", "sugg-add", "+ Add"); btn.type = "button";
+        btn.setAttribute("aria-label", "Add " + it.n + " to enquiry");
+        btn.addEventListener("click", function () {
+          enq[key(it)] = { it: it, qty: "1" };
+          saveEnq(); renderEnq(); renderList();
+        });
+        card.appendChild(meta); card.appendChild(btn); slist.appendChild(card);
+      });
+      sbox.appendChild(slist);
+      box.appendChild(sbox);
+    }
     $("sendWa").href = waLink(message());
   }
   function openDrawer() { $("drawer").hidden = false; $("drawerBack").hidden = false; $("enqBar").hidden = true; renderEnq(); $("drawerClose").focus(); }
