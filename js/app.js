@@ -104,10 +104,27 @@
   }
   function renderChips() {
     var box = $("chips"); box.textContent = "";
-    ["All"].concat(CATS).forEach(function (c) {
-      var b = el("button", "chip", c); b.type = "button"; b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", state.cat === c ? "true" : "false");
-      b.addEventListener("click", function () { state.cat = c; state.shown = PAGE; renderSubs(); renderChips(); renderList(); });
+    var defs = [
+      { label: "All", cat: "All", sub: "" },
+      { label: "Cement", cat: "Civil", sub: "Cement" },
+      { label: "Steel", cat: "Civil", sub: "Steel" },
+      { label: "Civil", cat: "Civil", sub: "" },
+      { label: "Plumbing", cat: "Plumbing", sub: "" },
+      { label: "Fabrication", cat: "Fabrication", sub: "" },
+      { label: "Sanitaryware", cat: "Sanitaryware", sub: "" }
+    ];
+    defs.forEach(function (d) {
+      var active = d.sub
+        ? (state.cat === d.cat && state.sub === d.sub)
+        : (d.cat === "Civil"
+          ? (state.cat === "Civil" && state.sub !== "Cement" && state.sub !== "Steel")
+          : (state.cat === d.cat));
+      var b = el("button", "chip", d.label); b.type = "button"; b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", active ? "true" : "false");
+      b.addEventListener("click", function () {
+        state.cat = d.cat; state.sub = d.sub; state.shown = PAGE;
+        renderSubs(); renderChips(); renderList();
+      });
       box.appendChild(b);
     });
   }
@@ -269,10 +286,10 @@
   // ---------- slideshow ----------
   function initSlider() {
     var track = $("slides"), slides = Array.prototype.slice.call(track.children), n = slides.length;
-    var dotsBox = $("sDots"), idx = 0, timer = null, paused = false, hover = false;
+    var dotsBox = $("sDots"), idx = 0, timer = null;
     slides.forEach(function (s, i) {
       var d = el("button", "s-dot"); d.type = "button"; d.setAttribute("aria-label", "Go to slide " + (i + 1));
-      d.addEventListener("click", function () { go(i); });
+      d.addEventListener("click", function () { go(i); play(); });
       dotsBox.appendChild(d);
     });
     var dots = Array.prototype.slice.call(dotsBox.children);
@@ -283,32 +300,29 @@
     }
     function go(i, instant) {
       i = (i + n) % n;
-      track.scrollTo({ left: i * track.clientWidth, behavior: instant || reduceMotion() ? "auto" : "smooth" });
+      track.scrollTo({ left: i * track.clientWidth, behavior: instant ? "auto" : "smooth" });
       mark(i);
     }
     var st;
     track.addEventListener("scroll", function () {
       clearTimeout(st);
-      st = setTimeout(function () { var i = Math.round(track.scrollLeft / track.clientWidth); if (i !== idx) mark(i); }, 80);
+      st = setTimeout(function () {
+        if (!track.clientWidth) return;
+        var i = Math.round(track.scrollLeft / track.clientWidth);
+        if (i !== idx && i >= 0 && i < n) mark(i);
+      }, 80);
     });
     function play() {
       stop();
-      if (paused || hover || reduceMotion() || document.hidden) return;
-      timer = setInterval(function () { go(idx + 1); }, 5500);
+      if (document.hidden) return;
+      timer = setInterval(function () { go(idx + 1); }, 3000);
     }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     $("sPrev").addEventListener("click", function () { go(idx - 1); play(); });
     $("sNext").addEventListener("click", function () { go(idx + 1); play(); });
-    var pb = $("sPause");
-    pb.addEventListener("click", function () { paused = !paused; pb.textContent = paused ? "Play" : "Pause"; pb.setAttribute("aria-pressed", paused ? "true" : "false"); play(); });
     var sl = $("slider");
-    sl.addEventListener("mouseenter", function () { hover = true; stop(); });
-    sl.addEventListener("mouseleave", function () { hover = false; play(); });
-    sl.addEventListener("focusin", function () { hover = true; stop(); });
-    sl.addEventListener("focusout", function () { hover = false; play(); });
-    sl.addEventListener("touchstart", function () { hover = true; stop(); }, { passive: true });
-    sl.addEventListener("touchend", function () { setTimeout(function () { hover = false; play(); }, 4000); }, { passive: true });
-    track.addEventListener("keydown", function (e) { if (e.key === "ArrowRight") { go(idx + 1); e.preventDefault(); } if (e.key === "ArrowLeft") { go(idx - 1); e.preventDefault(); } });
+    sl.addEventListener("touchend", function () { play(); }, { passive: true });
+    track.addEventListener("keydown", function (e) { if (e.key === "ArrowRight") { go(idx + 1); play(); e.preventDefault(); } if (e.key === "ArrowLeft") { go(idx - 1); play(); e.preventDefault(); } });
     document.addEventListener("visibilitychange", play);
     window.addEventListener("resize", function () { go(idx, true); });
     Array.prototype.forEach.call(sl.querySelectorAll("[data-go-cat]"), function (b) {
@@ -449,7 +463,7 @@
     });
     var t;
     $("q").addEventListener("input", function () { clearTimeout(t); var v = this.value; t = setTimeout(function () { state.q = v; state.shown = PAGE; renderList(); }, 150); });
-    $("subSel").addEventListener("change", function () { state.sub = this.value; state.shown = PAGE; renderList(); });
+    $("subSel").addEventListener("change", function () { state.sub = this.value; state.shown = PAGE; renderChips(); renderList(); });
     $("moreBtn").addEventListener("click", function () { state.shown += PAGE; renderList(); });
     $("enqOpen").addEventListener("click", openDrawer);
     $("drawerClose").addEventListener("click", closeDrawer);

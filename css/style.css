@@ -190,12 +190,17 @@ select{min-width:220px}
 .s-pause:hover{background:#fff;color:var(--ink)}
 
 @media (max-width:900px){
-  .panel{width:min(80%,320px)}
+  .panel{width:min(78%,300px)}
   .catbar{padding:0 12px}
   .catbar-links{display:none}
   .dd-panel{left:12px}
-  .slide{grid-template-columns:1fr;gap:18px;padding:32px 20px 76px;min-height:0;text-align:left}
-  .slide p{font-size:17px}
+  .slide{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;padding:24px 20px 56px;min-height:0;text-align:center}
+  .s-text{display:contents}
+  .slide .kicker{order:1}
+  .slide h2{order:2;font-size:clamp(28px,8vw,40px)}
+  .slide p{order:3;font-size:16px}
+  .slide .s-img{order:4;width:100%;margin:4px 0}
+  .slide .actions{order:5;justify-content:center}
   .panel-photo{width:100%;aspect-ratio:16/10}
   .s-arrow{display:none}
 }
