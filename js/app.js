@@ -128,6 +128,67 @@
       box.appendChild(b);
     });
   }
+  function normQty(val) {
+    var v = parseFloat(val);
+    if (isNaN(v) || v < 1) return 1;
+    return Math.round(v * 100) / 100;
+  }
+  function makeStepper(it, opts) {
+    opts = opts || {};
+    var k = key(it);
+    var box = el("div", "qty-box");
+    var minus = el("button", "qty-btn", "\u2212"); minus.type = "button";
+    minus.setAttribute("aria-label", "Decrease quantity for " + it.n);
+    var inp = el("input", "qty-val");
+    inp.type = "number"; inp.min = "1"; inp.step = "any"; inp.inputMode = "decimal";
+    inp.value = String(normQty(enq[k] ? enq[k].qty : 1));
+    inp.setAttribute("aria-label", "Quantity in " + it.u + " for " + it.n);
+    var plus = el("button", "qty-btn", "+"); plus.type = "button";
+    plus.setAttribute("aria-label", "Increase quantity for " + it.n);
+
+    function syncMinus() {
+      if (opts.lockMin) minus.disabled = normQty(inp.value) <= 1;
+    }
+    function setVal(v) {
+      var n = normQty(v);
+      enq[k].qty = String(n);
+      inp.value = String(n);
+      syncMinus();
+      saveEnq();
+      if (opts.onChange) opts.onChange();
+    }
+    minus.addEventListener("click", function () {
+      var cur = normQty(enq[k] ? enq[k].qty : 1);
+      if (cur <= 1) {
+        if (!opts.lockMin) {
+          delete enq[k];
+          saveEnq();
+          if (opts.onRemove) opts.onRemove();
+        }
+        return;
+      }
+      setVal(cur - 1);
+    });
+    plus.addEventListener("click", function () {
+      var cur = normQty(enq[k] ? enq[k].qty : 1);
+      setVal(cur + 1);
+    });
+    inp.addEventListener("input", function () {
+      var raw = inp.value.trim();
+      var v = parseFloat(raw);
+      if (raw !== "" && !isNaN(v) && v >= 1) {
+        enq[k].qty = String(Math.round(v * 100) / 100);
+        syncMinus();
+        saveEnq();
+        if (opts.onInput) opts.onInput();
+      }
+    });
+    inp.addEventListener("blur", function () { setVal(inp.value); });
+    inp.addEventListener("change", function () { setVal(inp.value); });
+    syncMinus();
+    box.appendChild(minus); box.appendChild(inp); box.appendChild(plus);
+    return box;
+  }
   function renderList() {
     var list = filtered(), box = $("list");
     box.textContent = "";
@@ -141,15 +202,29 @@
       r.appendChild(el("div", "nm", it.n));
       r.appendChild(el("div", "sc", it.s));
       r.appendChild(el("div", "rt" + (it.r > 0 ? "" : " ask"), rateText(it)));
-      var ad = el("div", "ad"), b = el("button", "add", ""); b.type = "button";
-      function paint() { var on = !!enq[key(it)]; b.textContent = on ? "Added" : "Add to enquiry"; b.className = "add" + (on ? " on" : ""); b.setAttribute("aria-pressed", on ? "true" : "false"); }
-      paint();
-      b.addEventListener("click", function () {
+      var ad = el("div", "ad");
+      function paint() {
+        ad.textContent = "";
         var k = key(it);
-        if (enq[k]) delete enq[k]; else enq[k] = { it: it, qty: "" };
-        paint(); saveEnq(); renderEnq();
-      });
-      ad.appendChild(b); r.appendChild(ad); box.appendChild(r);
+        if (enq[k]) {
+          ad.appendChild(makeStepper(it, {
+            lockMin: false,
+            onChange: function () { renderEnq(); },
+            onInput: function () { $("sendWa").href = waLink(message()); },
+            onRemove: function () { paint(); renderEnq(); }
+          }));
+        } else {
+          var b = el("button", "add", "Add to enquiry"); b.type = "button";
+          b.setAttribute("aria-pressed", "false");
+          b.addEventListener("click", function () {
+            enq[k] = { it: it, qty: "1" };
+            paint(); saveEnq(); renderEnq();
+          });
+          ad.appendChild(b);
+        }
+      }
+      paint();
+      r.appendChild(ad); box.appendChild(r);
     });
     $("moreBtn").hidden = list.length <= state.shown;
   }
@@ -180,7 +255,7 @@
     try {
       var s = JSON.parse(localStorage.getItem("salunke_enq") || "{}"), map = {};
       items.forEach(function (it) { map[key(it)] = it; });
-      Object.keys(s).forEach(function (k) { if (map[k]) enq[k] = { it: map[k], qty: s[k] }; });
+      Object.keys(s).forEach(function (k) { if (map[k]) enq[k] = { it: map[k], qty: String(normQty(s[k])) }; });
     } catch (e) {}
   }
   function message() {
@@ -204,9 +279,11 @@
     keys.forEach(function (k) {
       var e = enq[k], row = el("div", "eitem"), t = el("div");
       t.appendChild(el("b", "", e.it.n)); t.appendChild(el("small", "", rateText(e.it)));
-      var q = el("input"); q.type = "number"; q.min = "0"; q.step = "any"; q.inputMode = "decimal";
-      q.placeholder = "Qty (" + e.it.u + ")"; q.value = e.qty; q.setAttribute("aria-label", "Quantity in " + e.it.u + " for " + e.it.n);
-      q.addEventListener("input", function () { e.qty = q.value; saveEnq(); $("sendWa").href = waLink(message()); });
+      var q = makeStepper(e.it, {
+        lockMin: true,
+        onChange: function () { $("sendWa").href = waLink(message()); renderList(); },
+        onInput: function () { $("sendWa").href = waLink(message()); }
+      });
       var rm = el("button", "rm", "Remove"); rm.type = "button";
       rm.addEventListener("click", function () { delete enq[k]; saveEnq(); renderEnq(); renderList(); if (!Object.keys(enq).length) closeDrawer(); });
       row.appendChild(t); row.appendChild(q); row.appendChild(rm); box.appendChild(row);
