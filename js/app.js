@@ -259,7 +259,8 @@
   function renderList() {
     var list = filtered(), box = $("list");
     box.textContent = "";
-    $("count").textContent = list.length + (list.length === 1 ? " item" : " items");
+    var qTxt = state.q.trim();
+    $("count").textContent = list.length + (list.length === 1 ? " item" : " items") + (qTxt ? ' for "' + qTxt + '"' : "");
     if (!list.length) {
       box.appendChild(el("div", "empty", "No items found. Try a shorter word, or send us your requirement on WhatsApp."));
       $("moreBtn").hidden = true;
@@ -1053,6 +1054,20 @@
     });
     var t;
     $("q").addEventListener("input", function () { clearTimeout(t); var v = this.value; t = setTimeout(function () { state.q = v; state.shown = PAGE; renderList(); }, 150); });
+    var rsearch = $("rsearch");
+    if (rsearch) rsearch.addEventListener("submit", function (e) {
+      e.preventDefault();
+      clearTimeout(t);
+      state.q = $("q").value;
+      state.shown = PAGE;
+      renderList();
+      var cnt = $("count");
+      cnt.classList.remove("flash");
+      void cnt.offsetWidth;
+      cnt.classList.add("flash");
+      setTimeout(function () { cnt.classList.remove("flash"); }, 900);
+      cnt.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
     $("subSel").addEventListener("change", function () { state.sub = this.value; state.shown = PAGE; renderChips(); renderList(); });
     $("moreBtn").addEventListener("click", function () { state.shown += PAGE; renderList(); });
     $("enqOpen").addEventListener("click", openDrawer);
@@ -1064,6 +1079,15 @@
     $("clearEnq").addEventListener("click", function () { enq = {}; saveEnq(); closeDrawer(); renderList(); });
     $("hsearch").addEventListener("submit", function (e) { e.preventDefault(); var v = $("hq").value.trim(); showRates("All", "", v); });
     document.addEventListener("click", function (e) { if (openBtn && !e.target.closest("#catbar")) closeMenu(); });
+    document.addEventListener("click", function (e) {
+      var target = e.target.closest(".pcard-img, .item-thumb");
+      if (!target) return;
+      target.classList.remove("img-pulse");
+      void target.offsetWidth;
+      target.classList.add("img-pulse");
+      clearTimeout(target._pulseT);
+      target._pulseT = setTimeout(function () { target.classList.remove("img-pulse"); }, 600);
+    });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openBtn) { var b = openBtn; closeMenu(); b.focus(); } });
     initSlider();
     initBubbles();

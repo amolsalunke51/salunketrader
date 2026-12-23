@@ -57,6 +57,13 @@ h1,h2,h3{margin:0;color:var(--ink)}
 
 .rates{background:var(--bg)}
 .filters{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:16px}
+.rsearch{flex:1 1 300px;min-width:0;display:flex;border:1px solid #94A3B8;border-radius:10px;overflow:hidden;background:#fff}
+.rsearch input{border:0;border-radius:0;flex:1;min-width:0;padding:13px 14px;font-size:15px}
+.rsearch input:focus-visible{outline:none}
+.rsearch:focus-within{outline:3px solid var(--yellow);outline-offset:1px}
+.rsearch-btn{border:0;background:var(--ink);color:#fff;font:inherit;font-weight:700;font-size:14px;padding:0 18px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.rsearch-btn:hover{background:#1B1F5A}
+.count.flash{color:var(--green);font-weight:800}
 .field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 .field.grow{flex:1 1 300px;min-width:0}
 input[type=search],input[type=text],input[type=number],select{font:inherit;font-weight:400;padding:13px 14px;border:1px solid #94A3B8;border-radius:10px;background:#fff;color:var(--text);width:100%;min-width:0}
@@ -71,8 +78,15 @@ select{min-width:220px}
 .pgrid .empty{grid-column:1 / -1;background:#fff;border:1px solid var(--line);border-radius:14px}
 .pcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0;transition:box-shadow .18s ease,transform .18s ease}
 .pcard:hover{box-shadow:0 10px 26px rgba(13,15,46,.11);transform:translateY(-2px)}
-.pcard-img{aspect-ratio:1/1;width:100%;border-radius:10px;background:#fff;border:1px solid #EEF2F7;display:flex;align-items:center;justify-content:center;padding:10px;overflow:hidden}
+.pcard-img{aspect-ratio:1/1;width:100%;border-radius:10px;background:#fff;border:1px solid #EEF2F7;display:flex;align-items:center;justify-content:center;padding:10px;overflow:hidden;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pcard-img img{width:100%;height:100%;object-fit:contain;border-radius:6px}
+.item-thumb{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.img-pulse{position:relative;z-index:6;animation:imgZoomPulse .55s cubic-bezier(.22,.9,.3,1.2) forwards}
+@keyframes imgZoomPulse{
+  0%{transform:scale(1);box-shadow:0 0 0 rgba(13,15,46,0)}
+  38%{transform:scale(1.16);box-shadow:0 12px 26px rgba(13,15,46,.22)}
+  100%{transform:scale(1);box-shadow:0 0 0 rgba(13,15,46,0)}
+}
 .pcard-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;line-height:1.2}
 .pcard-price b{font-size:19px;font-weight:800;color:var(--ink)}
 .pcard-price b.ask{font-size:15px;font-weight:700;color:var(--muted)}
