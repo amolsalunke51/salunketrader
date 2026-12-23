@@ -269,11 +269,16 @@
     list.slice(0, state.shown).forEach(function (it) {
       var card = el("article", "pcard");
       var imgWrap = el("div", "pcard-img");
+      imgWrap.setAttribute("role", "button");
+      imgWrap.setAttribute("tabindex", "0");
+      imgWrap.setAttribute("aria-label", "View details for " + it.n);
       var img = itemThumb(it, false);
       img.className = "";
       img.width = 200;
       img.height = 200;
       imgWrap.appendChild(img);
+      imgWrap.addEventListener("click", function () { openPdp(it); });
+      imgWrap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPdp(it); } });
       card.appendChild(imgWrap);
 
       var pr = el("div", "pcard-price");
@@ -281,7 +286,9 @@
       if (it.r > 0) pr.appendChild(el("span", "pcard-gst", "(Excl. GST)"));
       card.appendChild(pr);
 
-      card.appendChild(el("div", "pcard-name", it.n));
+      var nmEl = el("div", "pcard-name", it.n);
+      nmEl.addEventListener("click", function () { openPdp(it); });
+      card.appendChild(nmEl);
       card.appendChild(el("div", "pcard-sub", it.s));
 
       var ad = el("div", "ad");
@@ -423,7 +430,7 @@
         onInput: function () { $("sendWa").href = waLink(message()); }
       });
       var rm = el("button", "rm", "Remove"); rm.type = "button";
-      rm.addEventListener("click", function () { delete enq[k]; saveEnq(); renderEnq(); renderList(); if (!Object.keys(enq).length) closeDrawer(); });
+      rm.addEventListener("click", function () { delete enq[k]; saveEnq(); renderEnq(); renderList(); if (pdpItem) paintPdpCta(pdpItem); if (!Object.keys(enq).length) closeDrawer(); });
       row.appendChild(t); row.appendChild(q); row.appendChild(rm); box.appendChild(row);
     });
     var suggs = getSuggestions();
@@ -455,8 +462,174 @@
   function closeDrawer() { $("drawer").hidden = true; $("drawerBack").hidden = true; renderEnq(); }
 
 
+  // ---------- product detail view (single reusable template) ----------
+  var pdpItem = null, pdpScrollY = 0;
+  function getRelatedFor(it) {
+    var byName = {};
+    items.forEach(function (x) { var nm = x.n.trim().toLowerCase(); if (!byName[nm]) byName[nm] = x; });
+    var seen = {}, out = [];
+    seen[key(it)] = 1;
+    function pushName(name) {
+      var x = byName[name.trim().toLowerCase()];
+      if (!x) return;
+      var k = key(x);
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push(x);
+    }
+    SUGGEST_RULES.forEach(function (rule) {
+      if (rule.match(it)) rule.names.forEach(pushName);
+    });
+    if (out.length < 4) {
+      items.forEach(function (x) {
+        if (out.length >= 4) return;
+        if (x.c === it.c && x.s === it.s && x.r > 0 && !seen[key(x)]) {
+          seen[key(x)] = 1;
+          out.push(x);
+        }
+      });
+    }
+    return out.slice(0, 4);
+  }
+  function paintPdpCta(it) {
+    var cta = $("pdpCta");
+    if (!cta) return;
+    cta.textContent = "";
+    var k = key(it);
+    if (enq[k]) {
+      cta.appendChild(makeStepper(it, {
+        lockMin: false,
+        onChange: function () { renderEnq(); renderList(); },
+        onInput: function () { $("sendWa").href = waLink(message()); },
+        onRemove: function () { paintPdpCta(it); renderEnq(); renderList(); }
+      }));
+    } else {
+      var b = el("button", "add", "Add to enquiry"); b.type = "button";
+      b.addEventListener("click", function () {
+        enq[k] = { it: it, qty: "1" };
+        saveEnq(); paintPdpCta(it); renderEnq(); renderList();
+      });
+      cta.appendChild(b);
+    }
+  }
+  function openPdp(it, fromHash) {
+    if (!it || !$("pdp")) return;
+    if (!pdpItem) pdpScrollY = window.scrollY || window.pageYOffset || 0;
+    pdpItem = it;
+    closeMenu(); closeChat();
+    if (!$("drawer").hidden) closeDrawer();
+
+    // Breadcrumb
+    var cr = $("pdpCrumb"); cr.textContent = "";
+    var homeB = el("button", "", "Home"); homeB.type = "button";
+    homeB.addEventListener("click", function () { closePdp(false); });
+    cr.appendChild(homeB);
+    cr.appendChild(el("span", "", "\u203A"));
+    var catB = el("button", "", it.c); catB.type = "button";
+    catB.addEventListener("click", function () { closePdp(true); showRates(it.c, ""); });
+    cr.appendChild(catB);
+    cr.appendChild(el("span", "", "\u203A"));
+    var subB = el("button", "", it.s); subB.type = "button";
+    subB.addEventListener("click", function () { closePdp(true); showRates(it.c, it.s); });
+    cr.appendChild(subB);
+
+    // Image
+    var box = $("pdpImgBox"); box.textContent = "";
+    var im = itemThumb(it, false);
+    im.className = "";
+    im.width = 360; im.height = 360;
+    im.loading = "eager";
+    box.appendChild(im);
+
+    // Details
+    $("pdpTitle").textContent = it.n;
+    var pr = $("pdpRate");
+    pr.textContent = rateText(it);
+    pr.className = it.r > 0 ? "" : "ask";
+    $("pdpGst").hidden = !(it.r > 0);
+    paintPdpCta(it);
+    $("pdpWa").href = waLink("Hello Salunke Traders, I would like to enquire about: " + it.n + (it.r > 0 ? " (" + money(it.r) + "/" + it.u + ", excl. GST)" : ""));
+
+    var meta = $("pdpMeta"); meta.textContent = "";
+    [["Category", it.c], ["Sub-category", it.s], ["Unit", it.u], ["Delivery", "Ahilyanagar only"]].forEach(function (pair) {
+      meta.appendChild(el("dt", "", pair[0]));
+      meta.appendChild(el("dd", "", pair[1]));
+    });
+
+    // Related items
+    var rel = getRelatedFor(it), rWrap = $("pdpRel"), rGrid = $("pdpRelGrid");
+    rGrid.textContent = "";
+    if (rel.length) {
+      rel.forEach(function (x) {
+        var c = el("article", "pcard");
+        var iw = el("div", "pcard-img");
+        var xi = itemThumb(x, false); xi.className = ""; xi.width = 200; xi.height = 200;
+        iw.appendChild(xi);
+        iw.addEventListener("click", function () { openPdp(x); });
+        c.appendChild(iw);
+        var xp = el("div", "pcard-price");
+        xp.appendChild(el("b", x.r > 0 ? "" : "ask", rateText(x)));
+        if (x.r > 0) xp.appendChild(el("span", "pcard-gst", "(Excl. GST)"));
+        c.appendChild(xp);
+        var xn = el("div", "pcard-name", x.n);
+        xn.addEventListener("click", function () { openPdp(x); });
+        c.appendChild(xn);
+        var ad = el("div", "ad");
+        function pRel() {
+          ad.textContent = "";
+          var rk = key(x);
+          if (enq[rk]) {
+            ad.appendChild(makeStepper(x, {
+              lockMin: false,
+              onChange: function () { renderEnq(); renderList(); if (pdpItem) paintPdpCta(pdpItem); },
+              onInput: function () { $("sendWa").href = waLink(message()); },
+              onRemove: function () { pRel(); renderEnq(); renderList(); }
+            }));
+          } else {
+            var b = el("button", "add", "Add to enquiry"); b.type = "button";
+            b.addEventListener("click", function () { enq[rk] = { it: x, qty: "1" }; saveEnq(); pRel(); renderEnq(); renderList(); });
+            ad.appendChild(b);
+          }
+        }
+        pRel();
+        c.appendChild(ad);
+        rGrid.appendChild(c);
+      });
+      rWrap.hidden = false;
+    } else {
+      rWrap.hidden = true;
+    }
+
+    document.body.classList.add("pdp-open");
+    $("pdp").hidden = false;
+    if (!fromHash) {
+      var hash = "#product=" + encodeURIComponent(key(it));
+      if (location.hash !== hash) history.pushState({ pdp: key(it) }, "", hash);
+    }
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  function closePdp(skipScroll) {
+    if (!pdpItem && $("pdp").hidden) return;
+    pdpItem = null;
+    $("pdp").hidden = true;
+    document.body.classList.remove("pdp-open");
+    if (/^#product=/.test(location.hash)) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    if (!skipScroll) window.scrollTo({ top: pdpScrollY || 0, behavior: "auto" });
+  }
+  function checkPdpHash() {
+    var m = location.hash.match(/^#product=(.+)$/);
+    if (!m) { if (pdpItem) closePdp(false); return; }
+    var k = "";
+    try { k = decodeURIComponent(m[1]); } catch (e) { return; }
+    var found = items.find(function (x) { return key(x) === k; });
+    if (found) openPdp(found, true);
+  }
+
   // ---------- go to rates with a filter ----------
   function showRates(cat, sub, q) {
+    closePdp(true);
     state.cat = cat || "All"; state.sub = sub || ""; state.q = q || ""; state.shown = PAGE;
     $("q").value = state.q;
     renderSubs();
@@ -1046,7 +1219,8 @@
     $("ratesStamp").textContent = res.live ? "" : "Rates as on " + (SITE.ratesAsOn || "today") + ".";
     loadEnq();
     renderCards(); renderSubs(); renderChips(); renderList(); renderEnq(); renderMenu(); renderTicker(res.live);
-    maybeAutoTour();
+    checkPdpHash();
+    if (!pdpItem) maybeAutoTour();
   }
   document.addEventListener("DOMContentLoaded", function () {
     Array.prototype.forEach.call(document.querySelectorAll("[data-wa]"), function (a) {
@@ -1076,18 +1250,15 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("drawer").hidden) closeDrawer(); });
     $("custName").addEventListener("input", function () { $("sendWa").href = waLink(message()); });
     $("custArea").addEventListener("input", function () { $("sendWa").href = waLink(message()); });
-    $("clearEnq").addEventListener("click", function () { enq = {}; saveEnq(); closeDrawer(); renderList(); });
+    $("clearEnq").addEventListener("click", function () { enq = {}; saveEnq(); closeDrawer(); renderList(); if (pdpItem) paintPdpCta(pdpItem); });
     $("hsearch").addEventListener("submit", function (e) { e.preventDefault(); var v = $("hq").value.trim(); showRates("All", "", v); });
-    document.addEventListener("click", function (e) { if (openBtn && !e.target.closest("#catbar")) closeMenu(); });
-    document.addEventListener("click", function (e) {
-      var target = e.target.closest(".pcard-img, .item-thumb");
-      if (!target) return;
-      target.classList.remove("img-pulse");
-      void target.offsetWidth;
-      target.classList.add("img-pulse");
-      clearTimeout(target._pulseT);
-      target._pulseT = setTimeout(function () { target.classList.remove("img-pulse"); }, 600);
+    $("pdpBack").addEventListener("click", function () { closePdp(false); });
+    Array.prototype.forEach.call(document.querySelectorAll('.catbar-links a, .brand'), function (a) {
+      a.addEventListener("click", function () { if (pdpItem) closePdp(true); });
     });
+    window.addEventListener("popstate", checkPdpHash);
+    window.addEventListener("hashchange", checkPdpHash);
+    document.addEventListener("click", function (e) { if (openBtn && !e.target.closest("#catbar")) closeMenu(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && openBtn) { var b = openBtn; closeMenu(); b.focus(); } });
     initSlider();
     initBubbles();
