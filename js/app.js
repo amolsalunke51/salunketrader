@@ -195,38 +195,109 @@
       box.appendChild(b);
     });
   }
-  function normQty(val) {
+  var TANK_SIZES = [500, 1000, 1500, 2000];
+  var STEEL_MIN_KG = { "6": 2.5, "8": 4.5, "10": 7, "12": 10.5, "16": 18.5, "20": 29, "25": 45 };
+  function qtyRule(it) {
+    var name = it ? (it.n || "").trim() : "";
+    var cat = it ? (it.c || "").trim().toLowerCase() : "";
+    var sub = it ? (it.s || "").trim().toLowerCase() : "";
+    if (cat === "plumbing" && sub === "water tank") {
+      return { min: 500, max: 2000, intOnly: true, choices: TANK_SIZES };
+    }
+    if (/cement\s*(per|in)\s*kg/i.test(name)) {
+      return { min: 1, max: 10, intOnly: true };
+    }
+    if (cat === "civil" && sub === "steel") {
+      var sm = name.match(/(?:^|\D)(6|8|10|12|16|20|25)\s*mm/i);
+      var smin = sm ? STEEL_MIN_KG[sm[1]] : 1;
+      return { min: smin, max: Infinity, intOnly: false };
+    }
+    return { min: 1, max: Infinity, intOnly: true };
+  }
+  function normQty(val, it) {
+    var rule = qtyRule(it);
     var v = parseFloat(val);
-    if (isNaN(v) || v < 1) return 1;
-    return Math.round(v * 100) / 100;
+    if (rule.choices) {
+      if (isNaN(v)) return rule.choices[0];
+      if (rule.choices.indexOf(v) >= 0) return v;
+      var best = rule.choices[0], bestDiff = Math.abs(v - best);
+      rule.choices.forEach(function (c) {
+        var d = Math.abs(v - c);
+        if (d < bestDiff) { best = c; bestDiff = d; }
+      });
+      return best;
+    }
+    if (isNaN(v) || v < rule.min) return rule.min;
+    if (rule.intOnly) v = Math.floor(v);
+    if (v < rule.min) return rule.min;
+    if (v > rule.max) return rule.max;
+    return rule.intOnly ? v : Math.round(v * 100) / 100;
   }
   function makeStepper(it, opts) {
     opts = opts || {};
     var k = key(it);
+    var rule = qtyRule(it);
+    if (rule.choices) {
+      var wrap = el("div", "tank-pick");
+      var sel = el("select", "tank-sel");
+      sel.setAttribute("aria-label", "Select tank capacity in litres for " + it.n);
+      rule.choices.forEach(function (c) {
+        var txt = c + " L" + (it.r > 0 ? " (" + money(c * it.r) + ")" : "");
+        var op = el("option", "", txt);
+        op.value = String(c);
+        sel.appendChild(op);
+      });
+      sel.value = String(normQty(enq[k] ? enq[k].qty : rule.choices[0], it));
+      sel.addEventListener("change", function () {
+        enq[k].qty = String(normQty(sel.value, it));
+        saveEnq();
+        if (opts.onChange) opts.onChange();
+      });
+      wrap.appendChild(sel);
+      if (!opts.lockMin) {
+        var rm = el("button", "tank-rm", "\u2715");
+        rm.type = "button";
+        rm.setAttribute("aria-label", "Remove " + it.n);
+        rm.title = "Remove";
+        rm.addEventListener("click", function () {
+          delete enq[k];
+          saveEnq();
+          if (opts.onRemove) opts.onRemove();
+        });
+        wrap.appendChild(rm);
+      }
+      return wrap;
+    }
     var box = el("div", "qty-box");
     var minus = el("button", "qty-btn", "\u2212"); minus.type = "button";
     minus.setAttribute("aria-label", "Decrease quantity for " + it.n);
     var inp = el("input", "qty-val");
-    inp.type = "number"; inp.min = "1"; inp.step = "any"; inp.inputMode = "decimal";
-    inp.value = String(normQty(enq[k] ? enq[k].qty : 1));
+    inp.type = "number";
+    inp.min = String(rule.min);
+    if (isFinite(rule.max)) inp.max = String(rule.max);
+    inp.step = rule.intOnly ? "1" : "any";
+    inp.inputMode = rule.intOnly ? "numeric" : "decimal";
+    inp.value = String(normQty(enq[k] ? enq[k].qty : rule.min, it));
     inp.setAttribute("aria-label", "Quantity in " + it.u + " for " + it.n);
     var plus = el("button", "qty-btn", "+"); plus.type = "button";
     plus.setAttribute("aria-label", "Increase quantity for " + it.n);
 
-    function syncMinus() {
-      if (opts.lockMin) minus.disabled = normQty(inp.value) <= 1;
+    function syncBounds() {
+      var cur = normQty(inp.value, it);
+      if (opts.lockMin) minus.disabled = cur <= rule.min;
+      if (isFinite(rule.max)) plus.disabled = cur >= rule.max;
     }
     function setVal(v) {
-      var n = normQty(v);
+      var n = normQty(v, it);
       enq[k].qty = String(n);
       inp.value = String(n);
-      syncMinus();
+      syncBounds();
       saveEnq();
       if (opts.onChange) opts.onChange();
     }
     minus.addEventListener("click", function () {
-      var cur = normQty(enq[k] ? enq[k].qty : 1);
-      if (cur <= 1) {
+      var cur = normQty(enq[k] ? enq[k].qty : rule.min, it);
+      if (cur <= rule.min) {
         if (!opts.lockMin) {
           delete enq[k];
           saveEnq();
@@ -237,22 +308,38 @@
       setVal(cur - 1);
     });
     plus.addEventListener("click", function () {
-      var cur = normQty(enq[k] ? enq[k].qty : 1);
+      var cur = normQty(enq[k] ? enq[k].qty : rule.min, it);
+      if (cur >= rule.max) return;
       setVal(cur + 1);
     });
+    if (rule.intOnly) {
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "." || e.key === "," || e.key === "e" || e.key === "E" || e.key === "+" || e.key === "-") {
+          e.preventDefault();
+        }
+      });
+    }
     inp.addEventListener("input", function () {
       var raw = inp.value.trim();
+      if (rule.intOnly && /[^0-9]/.test(raw)) {
+        raw = raw.replace(/[^0-9]/g, "");
+        inp.value = raw;
+      }
       var v = parseFloat(raw);
-      if (raw !== "" && !isNaN(v) && v >= 1) {
-        enq[k].qty = String(Math.round(v * 100) / 100);
-        syncMinus();
+      if (raw !== "" && !isNaN(v) && v >= rule.min) {
+        if (v > rule.max) {
+          v = rule.max;
+          inp.value = String(v);
+        }
+        enq[k].qty = String(rule.intOnly ? Math.floor(v) : Math.round(v * 100) / 100);
+        syncBounds();
         saveEnq();
         if (opts.onInput) opts.onInput();
       }
     });
     inp.addEventListener("blur", function () { setVal(inp.value); });
     inp.addEventListener("change", function () { setVal(inp.value); });
-    syncMinus();
+    syncBounds();
     box.appendChild(minus); box.appendChild(inp); box.appendChild(plus);
     return box;
   }
@@ -306,7 +393,7 @@
           var b = el("button", "add", "Add to enquiry"); b.type = "button";
           b.setAttribute("aria-pressed", "false");
           b.addEventListener("click", function () {
-            enq[k] = { it: it, qty: "1" };
+            enq[k] = { it: it, qty: String(qtyRule(it).min) };
             paint(); saveEnq(); renderEnq();
           });
           ad.appendChild(b);
@@ -345,7 +432,7 @@
     try {
       var s = JSON.parse(localStorage.getItem("salunke_enq") || "{}"), map = {};
       items.forEach(function (it) { map[key(it)] = it; });
-      Object.keys(s).forEach(function (k) { if (map[k]) enq[k] = { it: map[k], qty: String(normQty(s[k])) }; });
+      Object.keys(s).forEach(function (k) { if (map[k]) enq[k] = { it: map[k], qty: String(normQty(s[k], map[k])) }; });
     } catch (e) {}
   }
   function message() {
@@ -454,7 +541,7 @@
         var btn = el("button", "sugg-add", "+ Add"); btn.type = "button";
         btn.setAttribute("aria-label", "Add " + it.n + " to enquiry");
         btn.addEventListener("click", function () {
-          enq[key(it)] = { it: it, qty: "1" };
+          enq[key(it)] = { it: it, qty: String(qtyRule(it).min) };
           saveEnq(); renderEnq(); renderList();
         });
         card.appendChild(meta); card.appendChild(btn); slist.appendChild(card);
@@ -523,10 +610,24 @@
     } else {
       var b = el("button", "add", "Add to enquiry"); b.type = "button";
       b.addEventListener("click", function () {
-        enq[k] = { it: it, qty: "1" };
+        enq[k] = { it: it, qty: String(qtyRule(it).min) };
         saveEnq(); paintPdpCta(it); renderEnq(); renderList();
       });
       cta.appendChild(b);
+    }
+    var rule = qtyRule(it);
+    if (rule.choices) {
+      var thint = el("small", "", "Available sizes: " + rule.choices.join(" / ") + " L");
+      thint.style.cssText = "display:block;margin-top:6px;color:#475569;font-size:12px;font-weight:600";
+      cta.appendChild(thint);
+    } else if (isFinite(rule.max)) {
+      var hint = el("small", "", "Min " + rule.min + ", max " + rule.max + " (whole numbers only)");
+      hint.style.cssText = "display:block;margin-top:6px;color:#475569;font-size:12px;font-weight:600";
+      cta.appendChild(hint);
+    } else if (!rule.intOnly && rule.min > 1) {
+      var shint = el("small", "", "Min " + rule.min + " " + it.u + " (decimals allowed)");
+      shint.style.cssText = "display:block;margin-top:6px;color:#475569;font-size:12px;font-weight:600";
+      cta.appendChild(shint);
     }
   }
   function openPdp(it, fromHash) {
@@ -604,7 +705,7 @@
             }));
           } else {
             var b = el("button", "add", "Add to enquiry"); b.type = "button";
-            b.addEventListener("click", function () { enq[rk] = { it: x, qty: "1" }; saveEnq(); pRel(); renderEnq(); renderList(); });
+            b.addEventListener("click", function () { enq[rk] = { it: x, qty: String(qtyRule(x).min) }; saveEnq(); pRel(); renderEnq(); renderList(); });
             ad.appendChild(b);
           }
         }
@@ -922,7 +1023,7 @@
       paintBtn();
       btn.addEventListener("click", function () {
         if (enq[k]) delete enq[k];
-        else enq[k] = { it: it, qty: "1" };
+        else enq[k] = { it: it, qty: String(qtyRule(it).min) };
         saveEnq(); renderEnq(); renderList();
         if (pdpItem) paintPdpCta(pdpItem);
         paintBtn();
@@ -1113,6 +1214,123 @@
     });
   }
 
+  // ---------- search bar suggestions (autocomplete) ----------
+  var POPULAR_SEARCHES = ["Ultratech cement", "12 mm steel", "AAC Block", "CPVC elbow", "Water tank", "Binding wire"];
+  function findSuggestions(raw) {
+    var cleaned = raw.toLowerCase().replace(/[^\w\s\u0900-\u097F".]/g, " ");
+    var tokens = cleaned.split(/\s+/).filter(Boolean).map(function (t) {
+      return CHAT_SYNONYMS[t] || t;
+    });
+    if (!tokens.length) return [];
+    var out = items.filter(function (it) {
+      var hay = (it.n + " " + it.s + " " + it.c).toLowerCase();
+      var hayCompact = hay.replace(/\s+/g, "");
+      return tokens.every(function (t) { return hay.indexOf(t) >= 0 || hayCompact.indexOf(t) >= 0; });
+    });
+    out.sort(function (a, b) {
+      var aq = a.n.toLowerCase().indexOf(raw.trim().toLowerCase()) === 0 ? 1 : 0;
+      var bq = b.n.toLowerCase().indexOf(raw.trim().toLowerCase()) === 0 ? 1 : 0;
+      if (bq !== aq) return bq - aq;
+      return (b.r > 0 ? 1 : 0) - (a.r > 0 ? 1 : 0);
+    });
+    return out;
+  }
+  function attachAutocomplete(inputId, boxId, onPickAll) {
+    var inp = $(inputId), box = $(boxId);
+    if (!inp || !box) return;
+    var activeIdx = -1, currentItems = [];
+    function hide() { box.hidden = true; activeIdx = -1; }
+    function paintActive() {
+      var rows = box.querySelectorAll(".ac-item");
+      Array.prototype.forEach.call(rows, function (r, i) {
+        r.classList.toggle("active", i === activeIdx);
+      });
+    }
+    function render() {
+      if (!items.length) { hide(); return; }
+      var raw = inp.value.trim();
+      box.textContent = "";
+      activeIdx = -1;
+      currentItems = [];
+      if (!raw) {
+        box.appendChild(el("div", "ac-head", "Popular searches"));
+        var cw = el("div", "ac-chips");
+        POPULAR_SEARCHES.forEach(function (term) {
+          var b = el("button", "ac-chip", term); b.type = "button";
+          b.addEventListener("click", function () {
+            inp.value = term;
+            hide();
+            onPickAll(term);
+          });
+          cw.appendChild(b);
+        });
+        box.appendChild(cw);
+        box.hidden = false;
+        return;
+      }
+      var all = findSuggestions(raw);
+      if (!all.length) {
+        box.appendChild(el("div", "ac-empty", 'No items matching "' + raw + '"'));
+        box.hidden = false;
+        return;
+      }
+      currentItems = all.slice(0, 7);
+      currentItems.forEach(function (it) {
+        var row = el("button", "ac-item"); row.type = "button"; row.setAttribute("role", "option");
+        row.appendChild(itemThumb(it, true));
+        var meta = el("div", "ac-meta");
+        meta.appendChild(el("b", "", it.n));
+        meta.appendChild(el("small", "", it.c + " \u203A " + it.s));
+        row.appendChild(meta);
+        row.appendChild(el("span", "ac-rate" + (it.r > 0 ? "" : " ask"), it.r > 0 ? money(it.r) + "/" + it.u : "Ask"));
+        row.addEventListener("click", function () {
+          inp.value = it.n;
+          hide();
+          openPdp(it);
+        });
+        box.appendChild(row);
+      });
+      if (all.length > 7) {
+        var more = el("button", "ac-all", "View all " + all.length + ' results for "' + raw + '"');
+        more.type = "button";
+        more.addEventListener("click", function () { hide(); onPickAll(raw); });
+        box.appendChild(more);
+      }
+      box.hidden = false;
+    }
+    inp.addEventListener("focus", render);
+    inp.addEventListener("input", render);
+    inp.addEventListener("keydown", function (e) {
+      if (box.hidden || !currentItems.length) {
+        if (e.key === "Escape") hide();
+        return;
+      }
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % currentItems.length;
+        paintActive();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        activeIdx = activeIdx <= 0 ? currentItems.length - 1 : activeIdx - 1;
+        paintActive();
+      } else if (e.key === "Enter" && activeIdx >= 0) {
+        e.preventDefault();
+        var chosen = currentItems[activeIdx];
+        inp.value = chosen.n;
+        hide();
+        openPdp(chosen);
+      } else if (e.key === "Escape") {
+        hide();
+      }
+    });
+    if (inp.form) inp.form.addEventListener("submit", hide);
+    document.addEventListener("click", function (e) {
+      if (!box.hidden && !e.target.closest(".search-wrap") || (e.target.closest(".search-wrap") && !e.target.closest(".search-wrap").contains(box))) {
+        hide();
+      }
+    });
+  }
+
   // ---------- quick guided tour ----------
   var TOUR_KEY = "salunke_tour_done";
   var tour = { active: false, idx: 0, steps: [], scrollTimer: null };
@@ -1288,6 +1506,15 @@
     initSlider();
     initBubbles();
     initChat();
+    attachAutocomplete("hq", "hAc", function (term) { showRates("All", "", term); });
+    attachAutocomplete("q", "rAc", function (term) {
+      state.q = term; state.shown = PAGE;
+      renderList();
+      var cnt = $("count");
+      cnt.classList.remove("flash"); void cnt.offsetWidth; cnt.classList.add("flash");
+      setTimeout(function () { cnt.classList.remove("flash"); }, 900);
+      cnt.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
     initTour();
     load().then(init);
   });
